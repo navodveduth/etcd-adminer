@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
+import { copyText } from '../../data/clipboard';
 
 export function PageHeader({ title, description, actions, children, compact = false }) {
   return (
@@ -200,7 +201,7 @@ export function CopyValue({ value, label = 'value', mono = true, shorten = false
             aria-label={`Copy ${label}`}
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText(text);
+                await copyText(text);
                 setMessage('Copied');
               } catch {
                 setMessage('Copy unavailable. Select and copy the text.');

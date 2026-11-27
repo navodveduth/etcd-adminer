@@ -400,10 +400,37 @@ try {
       (await page.getByRole('tab', { name: 'List', exact: true }).boundingBox()).x,
     'Refresh icon should be at the right of the Folder/List tab row',
   );
+  await page.evaluate(() => {
+    // Match remote HTTP browsers where navigator.clipboard is unavailable.
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    window.__fallbackCopies = [];
+    document.addEventListener('copy', () => {
+      const field = document.activeElement;
+      if (field?.tagName === 'TEXTAREA') {
+        window.__fallbackCopies.push(field.value.slice(field.selectionStart, field.selectionEnd));
+      }
+    });
+  });
+  await page.getByRole('button', { name: 'Copy exact key', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy draft', exact: true }).click();
+  assert.deepEqual(
+    await page.evaluate(() => window.__fallbackCopies),
+    ['/app/a', 'dev-value'],
+    'HTTP fallback must copy the exact key and editor value',
+  );
+  assert.ok(
+    await page.evaluate(
+      () =>
+        !Array.from(document.querySelectorAll('textarea')).some(
+          (field) => field.style.left === '-9999px',
+        ),
+    ),
+    'Temporary copy fields must be removed',
+  );
   assert.equal(
     await page.getByRole('button', { name: 'Save', exact: true }).isEnabled(),
     false,
-    'An unchanged saved key must not enable Save',
+    'Copying an unchanged saved key must not enable Save',
   );
   await page.locator('.monaco-editor').click();
   await page.keyboard.press('ControlOrMeta+a');

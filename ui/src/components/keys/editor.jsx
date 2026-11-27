@@ -12,6 +12,7 @@ import { useReadOnly } from '../../readOnly';
 import { Box, Typography } from '@mui/material';
 import { CopyValue, EmptyState, LoadingState, StatusBadge } from '../shared/page';
 import ConfirmationDialog from '../dialogs/confirmationDialog';
+import { copyText } from '../../data/clipboard';
 
 const MonacoEditor = lazy(() => import('./monacoEditor'));
 
@@ -353,7 +354,7 @@ export default function EditorComponent({
             disabled={status !== 'ready'}
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText(value);
+                await copyText(value);
                 setCopyNotice('Draft copied. It may contain secrets; keep it private.');
               } catch {
                 setCopyNotice(

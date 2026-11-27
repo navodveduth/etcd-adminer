@@ -410,6 +410,10 @@ the key's current lease metadata, but no inactive expiration controls.
 Save/Discard and the other editor controls sit above a shorter, internally
 scrollable editor so actions do not require scrolling below the value.
 YAML/Format stay on the left; Save, Discard, Reload and Copy draft align right.
+Copy actions use the browser clipboard API when available and a user-triggered,
+temporary-selection fallback on HTTP pages. The fallback restores focus/selection
+and removes its temporary field; if the browser blocks both methods, select the
+text and copy manually. Copying never saves an editor draft or writes to etcd.
 List pagination's **Next page** button is right-aligned below the key table.
 
 For a reproducible disposable-cluster 100k-key API benchmark, run
