@@ -39,9 +39,36 @@ func TestDefaultConfigurationHasNoStartupCredentials(t *testing.T) {
 	if len(config.ETCD) == 0 {
 		t.Fatal("missing example backend")
 	}
+	if config.HTTP.AllowInsecureSessions {
+		t.Fatal("HTTP remembered sessions must be disabled by default")
+	}
 	for _, backend := range config.ETCD {
 		if backend.SuperAdmin != (AdminCredentials{}) {
 			t.Fatal("example must not contain startup credentials")
+		}
+	}
+}
+
+func TestInsecureSessionsRequireExplicitOrigin(t *testing.T) {
+	previous := AppConfig
+	t.Cleanup(func() { AppConfig = previous })
+	for _, tc := range []struct {
+		origin string
+		valid  bool
+	}{
+		{"", false}, {"http://admin.internal:8080", true}, {"https://admin.internal", true},
+	} {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		data := "http:\n  allowInsecureSessions: true\n  publicOrigin: \"" + tc.origin + "\"\n"
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Parse(path)
+		if (err == nil) != tc.valid {
+			t.Fatalf("origin %q: %v", tc.origin, err)
+		}
+		if err == nil && !cfg.HTTP.AllowInsecureSessions {
+			t.Fatal("opt-in setting not parsed")
 		}
 	}
 }

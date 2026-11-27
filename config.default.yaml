@@ -1,6 +1,9 @@
 http:
   port: 8080
   readOnly: false
+  # NOTE: set true only on a controlled internal/VPN network when HTTPS
+  # cannot be used. Requires an explicit publicOrigin; HTTP cookies can be stolen.
+  allowInsecureSessions: false
   # Behind an HTTPS reverse proxy, set the exact browser-visible origin, e.g.:
   # publicOrigin: "https://adminer.example.com"
 

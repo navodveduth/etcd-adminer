@@ -93,6 +93,79 @@ func TestTransportAndOriginPolicy(t *testing.T) {
 	}
 }
 
+func TestInsecureHTTPRequiresExplicitOptInAndOrigin(t *testing.T) {
+	const origin = "http://admin.internal:8080"
+	for _, tc := range []struct {
+		origin, target   string
+		optedIn, allowed bool
+	}{
+		{origin, origin + "/api/auth", false, false},
+		{origin, origin + "/api/auth", true, true},
+		{"", origin + "/api/auth", true, false},
+		{origin, "http://attacker.internal:8080/api/auth", true, false},
+		{origin, "http://admin.internal:9090/api/auth", true, false},
+		{"http://admin.internal:8080/path", origin + "/api/auth", true, false},
+	} {
+		m := New(tc.origin, Options{AllowInsecureHTTP: tc.optedIn})
+		r := request(tc.target, nil)
+		r.Header.Set("X-Forwarded-Proto", "https")
+		if m.Available(r) != tc.allowed {
+			t.Fatalf("unexpected availability: %+v", tc)
+		}
+	}
+	m := New(origin, Options{AllowInsecureHTTP: true})
+	now := time.Now()
+	m.now = func() time.Time { return now }
+	info, cookie := issue(t, m, origin+"/api/auth", nil, "dev", "one", "alice")
+	if cookie.Name != "etcd-adminer-http" || cookie.Secure || !cookie.HttpOnly || cookie.Domain != "" || cookie.Path != "/" || cookie.MaxAge != 604800 || cookie.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("incorrect opt-in HTTP cookie: %+v", cookie)
+	}
+	r := request(origin+"/api/auth", cookie)
+	if creds, ok := m.Resolve(r, info.ID); !ok || creds.User != "alice" {
+		t.Fatal("remembered HTTP session not restored")
+	}
+	if _, ok := m.Resolve(request(origin+"/api/auth", nil), info.ID); ok {
+		t.Fatal("reference alone authenticated")
+	}
+	if _, ok := New(origin).Resolve(r, info.ID); ok {
+		t.Fatal("HTTP opt-out accepted an insecure session")
+	}
+	wrongCookie := *cookie
+	wrongCookie.Name = "etcd-adminer-local"
+	if _, ok := m.Resolve(request(origin+"/api/auth", &wrongCookie), info.ID); ok {
+		t.Fatal("accepted a cookie from another transport mode")
+	}
+	for _, invalid := range []string{"", "http://attacker.internal:8080"} {
+		login := request(origin+"/api/auth", cookie)
+		login.Header.Set("Origin", invalid)
+		if _, err := m.Issue(httptest.NewRecorder(), login, Credentials{Profile: "another"}); err == nil {
+			t.Fatal("HTTP opt-in bypassed same-origin issuance")
+		}
+		logout := httptest.NewRequest("DELETE", origin+"/api/v1/sessions", nil)
+		logout.AddCookie(cookie)
+		logout.Header.Set("Origin", invalid)
+		w := httptest.NewRecorder()
+		m.Logout(w, logout)
+		if w.Code != 403 {
+			t.Fatal("HTTP opt-in bypassed logout CSRF protection")
+		}
+	}
+	w := httptest.NewRecorder()
+	m.List(w, r)
+	if strings.Contains(w.Body.String(), "never-return-this-password") || strings.Contains(w.Body.String(), cookie.Value) {
+		t.Fatal("HTTP session metadata exposed a secret")
+	}
+	now = now.Add(Lifetime)
+	if _, ok := m.Resolve(r, info.ID); ok {
+		t.Fatal("HTTP session expiry is not bounded to seven days")
+	}
+	secure := New("https://admin.internal", Options{AllowInsecureHTTP: true})
+	_, secureCookie := issue(t, secure, "https://admin.internal/api/auth", nil, "secure", "one", "alice")
+	if !secureCookie.Secure || secureCookie.Name != "__Host-etcd-adminer" {
+		t.Fatal("HTTP opt-in downgraded HTTPS cookie protection")
+	}
+}
+
 func TestMultipleConnectionsRevocationAndIdentityRotation(t *testing.T) {
 	m := New("")
 	first, cookie := issue(t, m, "http://localhost/api/auth", nil, "first", "one", "alice")

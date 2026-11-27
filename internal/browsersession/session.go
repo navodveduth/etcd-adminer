@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 )
@@ -43,14 +44,25 @@ type group struct {
 	connections map[string]stored
 }
 type Manager struct {
-	mu     sync.Mutex
-	groups map[[32]byte]*group
-	origin string
-	now    func() time.Time
+	mu                sync.Mutex
+	groups            map[[32]byte]*group
+	origin            string
+	now               func() time.Time
+	allowInsecureHTTP bool
 }
 
-func New(origin string) *Manager {
-	return &Manager{groups: make(map[[32]byte]*group), origin: origin, now: time.Now}
+type Options struct {
+	// AllowInsecureHTTP exposes session cookies to interception. It applies only
+	// to an explicitly configured HTTP origin, never to HTTPS session cookies.
+	AllowInsecureHTTP bool
+}
+
+func New(origin string, options ...Options) *Manager {
+	m := &Manager{groups: make(map[[32]byte]*group), origin: origin, now: time.Now}
+	if len(options) > 0 {
+		m.allowInsecureHTTP = options[0].AllowInsecureHTTP
+	}
+	return m
 }
 func token() (string, error) {
 	var data [32]byte
@@ -75,7 +87,13 @@ func (m *Manager) transport(r *http.Request) (secure, allowed bool) {
 		if err != nil {
 			return false, false
 		}
-		return u.Scheme == "https", u.Scheme == "https" || (u.Scheme == "http" && loopback(u.Host) && loopback(r.Host))
+		if u.Scheme == "https" {
+			return true, true
+		}
+		if u.Scheme != "http" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return false, false
+		}
+		return false, (loopback(u.Host) && loopback(r.Host)) || (m.allowInsecureHTTP && strings.EqualFold(r.Host, u.Host))
 	}
 	return r.TLS != nil, r.TLS != nil || loopback(r.Host)
 }
@@ -95,6 +113,9 @@ func (m *Manager) cookieName(r *http.Request) string {
 	secure, _ := m.transport(r)
 	if secure {
 		return "__Host-etcd-adminer"
+	}
+	if m.allowInsecureHTTP && m.origin != "" {
+		return "etcd-adminer-http"
 	}
 	return "etcd-adminer-local"
 }
@@ -289,7 +310,7 @@ func (m *Manager) List(w http.ResponseWriter, r *http.Request) {
 func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !m.Available(r) || !m.OriginAllowed(r) {
-		http.Error(w, "same-origin secure request required", http.StatusForbidden)
+		http.Error(w, "same-origin session-enabled request required", http.StatusForbidden)
 		return
 	}
 	raw, hash := m.cookie(r)

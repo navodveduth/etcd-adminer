@@ -30,6 +30,7 @@ import (
 	"github.com/srimaln91/etcd-adminer/http/request"
 	"github.com/srimaln91/etcd-adminer/http/response"
 	"github.com/srimaln91/etcd-adminer/http/routes"
+	"github.com/srimaln91/etcd-adminer/internal/browsersession"
 	"github.com/srimaln91/etcd-adminer/internal/keyspace"
 	"github.com/srimaln91/etcd-adminer/log"
 	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
@@ -702,6 +703,72 @@ func TestRBACIntegration(t *testing.T) {
 		}
 		if w := list("root", "/folder-fixture/", first.NextCursor, "1", features.Keys.ListFolder); w.Code != 409 {
 			t.Fatalf("compacted folder cursor: %d %s", w.Code, w.Body.String())
+		}
+	})
+	t.Run("explicit HTTP opt-in restores and revokes remembered login", func(t *testing.T) {
+		const origin = "http://admin.internal:8080"
+		sessions := browsersession.New(origin, browsersession.Options{AllowInsecureHTTP: true})
+		h, err := handlers.NewHTTPHandler(logger, sessions)
+		if err != nil {
+			t.Fatal(err)
+		}
+		router := mux.NewRouter()
+		router.Use(middlewares.SameOrigin(origin))
+		routes.Register(router, h, middlewares.NewRequestValidateMiddleware(provider, sessions).ValidateRequest)
+		login := httptest.NewRequest("POST", origin+"/api/auth", strings.NewReader(`{"profile":"http-root","remember":true}`))
+		login.SetBasicAuth("root", password)
+		login.Header.Set("X-Backend", "test")
+		login.Header.Set("Origin", origin)
+		login.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, login)
+		if w.Code != 200 {
+			t.Fatalf("HTTP login: %d %s", w.Code, w.Body.String())
+		}
+		var authenticated struct {
+			Session browsersession.Connection `json:"session"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &authenticated); err != nil {
+			t.Fatal(err)
+		}
+		cookies := w.Result().Cookies()
+		if len(cookies) != 1 || cookies[0].Name != "etcd-adminer-http" || cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].MaxAge != 604800 {
+			t.Fatal("wrong HTTP opt-in cookie")
+		}
+		call := func(method, path, originHeader string) *httptest.ResponseRecorder {
+			r := httptest.NewRequest(method, origin+path, nil)
+			r.AddCookie(cookies[0])
+			r.Header.Set("X-Backend", "test")
+			r.Header.Set("X-Connection-ID", authenticated.Session.ID)
+			r.Header.Set("Origin", originHeader)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r)
+			return w
+		}
+		listed := call("GET", "/api/v1/sessions", "")
+		var restored struct {
+			Connections []browsersession.Connection `json:"connections"`
+		}
+		if err := json.Unmarshal(listed.Body.Bytes(), &restored); err != nil {
+			t.Fatal(err)
+		}
+		if len(restored.Connections) != 1 || restored.Connections[0].ID != authenticated.Session.ID {
+			t.Fatal("new request did not restore remembered connection")
+		}
+		if strings.Contains(listed.Body.String(), password) || strings.Contains(listed.Body.String(), cookies[0].Value) {
+			t.Fatal("session restoration leaked secrets")
+		}
+		if w := call("GET", "/api/keys?key=%2Fa", ""); w.Code != 200 {
+			t.Fatalf("cookie-authenticated read failed: %d %s", w.Code, w.Body.String())
+		}
+		if w := call("DELETE", "/api/v1/sessions", ""); w.Code != 403 {
+			t.Fatal("HTTP session revocation did not require Origin")
+		}
+		if w := call("DELETE", "/api/v1/sessions", origin); w.Code != 204 {
+			t.Fatal("HTTP session logout failed")
+		}
+		if w := call("GET", "/api/keys?key=%2Fa", ""); w.Code != 401 {
+			t.Fatal("HTTP session remained valid after logout")
 		}
 	})
 	t.Run("remembered browser sessions preserve RBAC and revoke in read-only mode", func(t *testing.T) {

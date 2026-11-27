@@ -421,22 +421,23 @@ samples, not a browser benchmark or multi-node production performance guarantee.
 Saved browser profiles contain metadata only. Passwords are never placed in
 localStorage, sessionStorage, URLs or cookies; legacy stored passwords are scrubbed.
 
-Browser logins are **remembered for 7 days automatically** where secure cookies
-are supported; no checkbox is required. After verifying the supplied etcd
+Browser logins are **remembered for 7 days automatically** where cookie sessions
+are enabled; no checkbox is required. After verifying the supplied etcd
 credentials, Adminer retains them in server memory and issues an opaque,
-host-only **HttpOnly, Secure, SameSite=Strict** cookie with a seven-day lifetime.
+host-only **HttpOnly, SameSite=Strict** cookie with a seven-day lifetime. HTTPS
+cookies also carry **Secure** and use the `__Host-` prefix.
 The UI stores only a non-secret connection reference and expiry alongside the
 profile; that reference cannot authenticate without the matching cookie. On
 startup, references must be confirmed by `GET /api/v1/sessions` before use.
 Each API request still uses and is authorized as that connection's etcd caller.
 Cookie-authenticated mutations additionally require an exact, nonempty Origin.
 
-- Production remembered login requires HTTPS. Behind TLS termination, set
+- By default, non-local remembered login requires HTTPS. Behind TLS termination, set
   `http.publicOrigin` to the actual HTTPS origin; arbitrary forwarded-protocol
   headers are not trusted. Secure production cookies use the `__Host-` prefix.
-- A separate non-Secure, HttpOnly cookie is permitted only on loopback hosts
+- A separate non-Secure, HttpOnly cookie is permitted on loopback hosts
   (`localhost`/loopback IPs) for local development. Non-local HTTP connections
-  cannot remember login and fall back to tab-memory credentials.
+  fall back to tab-memory credentials unless the explicit opt-in below is enabled.
 - Expiry is seven days per remembered connection, not extended by normal reads.
   Reauthentication explicitly renews it. Logout/deletion revokes the applicable
   server reference; **Disconnect all** revokes all connections in that browser
@@ -446,9 +447,38 @@ Cookie-authenticated mutations additionally require an exact, nonempty Origin.
   a shared durable session store is not implemented.
 - State is bounded: 4,096 browser sessions, 16 remembered connections per browser,
   16 KiB per credential record and a 32 MiB aggregate credential-byte budget.
-- Non-local HTTP falls back to tab-memory credentials and HTTP Basic for API
+- Non-local HTTP without opt-in falls back to tab-memory credentials and HTTP Basic for API
   requests. CLI Basic authentication and API-level remembered-session opt-out
   remain supported. Password-manager autofill is available in either mode.
+
+#### Explicit HTTP session opt-in (insecure)
+
+When HTTPS cannot be provided on a tightly controlled internal/VPN network, an
+operator can explicitly allow remembered sessions over HTTP:
+
+```yaml
+http:
+  port: 8080
+  publicOrigin: "http://adminer.internal:8080"
+  allowInsecureSessions: true
+```
+
+This setting defaults to **false** and requires an explicit `publicOrigin`.
+The request Host (including port) must match that configured HTTP origin, and
+the reverse proxy must preserve it. Login and cookie-authenticated mutations
+still require an exact nonempty Origin. The browser receives a separate
+`etcd-adminer-http` cookie: HttpOnly, host-only, SameSite=Strict, seven-day expiry,
+but **not Secure**. Passwords remain in server memory and never in browser storage.
+HTTPS connections retain their Secure cookie policy even if this flag is enabled.
+
+**HTTP does not encrypt passwords, session cookies, values or responses. Anyone
+able to intercept this traffic can steal a session or tamper with the application.**
+HttpOnly/SameSite do not prevent network interception. Restrict access to trusted
+VPN/internal clients, use least-privilege etcd accounts, and prefer HTTPS whenever
+possible. A startup warning records this opt-in. Logout/revocation and seven-day
+absolute expiry still apply; server restart/redeployment still signs users out.
+Turning the flag off makes remote HTTP sessions unavailable. This is an explicit
+security tradeoff, not equivalent protection to HTTPS.
 
 Seven-day admin sessions are a convenience/security tradeoff: prefer restricted
 etcd accounts, avoid remembered login on shared devices, protect process memory

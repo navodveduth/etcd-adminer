@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -17,11 +18,16 @@ func NewRouter(logger log.Logger, backendProvider *etcd.BackEndProvider) (http.H
 
 	publicOrigin := ""
 	readOnly := false
+	allowInsecureSessions := false
 	if config.AppConfig != nil {
 		publicOrigin = config.AppConfig.HTTP.PublicOrigin
 		readOnly = config.AppConfig.HTTP.ReadOnly
+		allowInsecureSessions = config.AppConfig.HTTP.AllowInsecureSessions
 	}
-	sessions := browsersession.New(publicOrigin)
+	sessions := browsersession.New(publicOrigin, browsersession.Options{AllowInsecureHTTP: allowInsecureSessions})
+	if allowInsecureSessions && logger != nil {
+		logger.Warn(context.Background(), "HTTP remembered sessions explicitly enabled; session cookies can be intercepted on unencrypted connections")
+	}
 	requestHandler, err := handlers.NewHTTPHandler(logger, sessions)
 	if err != nil {
 		return nil, err

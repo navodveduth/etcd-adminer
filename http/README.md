@@ -19,7 +19,11 @@
   opaque HttpOnly cookies, per-connection references/expiry and logout revocation.
   `router/` shares one manager between authentication, request validation and
   session-management routes. References are not bearer credentials: resolving
-  one also requires the browser cookie, matching backend and secure transport.
+  one also requires the browser cookie, matching backend and permitted transport.
+  HTTPS is the default remote policy. The explicit `http.allowInsecureSessions`
+  exception requires a configured HTTP origin and matching request Host; it uses
+  a separate non-Secure cookie and emits a startup warning. It never weakens
+  Origin checks or the Secure-cookie policy for HTTPS.
 
 Cookie-authenticated mutations require an exact Origin. Logout is an authentication
 operation, not an etcd write, and remains available under read-only policy. Existing

@@ -15,9 +15,10 @@ import (
 
 type Config struct {
 	HTTP struct {
-		Port         int    `yaml:"port"`
-		PublicOrigin string `yaml:"publicOrigin"`
-		ReadOnly     bool   `yaml:"readOnly"`
+		Port                  int    `yaml:"port"`
+		PublicOrigin          string `yaml:"publicOrigin"`
+		ReadOnly              bool   `yaml:"readOnly"`
+		AllowInsecureSessions bool   `yaml:"allowInsecureSessions"`
 	} `yaml:"http"`
 	Logger struct {
 		Level log.Level `yaml:"level"`
@@ -57,6 +58,9 @@ func Parse(path string) (*Config, error) {
 		if err != nil || (origin.Scheme != "http" && origin.Scheme != "https") || origin.Host == "" || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" {
 			return nil, errors.New("http.publicOrigin must be an http(s) origin without a path, credentials, query, or fragment")
 		}
+	}
+	if config.HTTP.AllowInsecureSessions && config.HTTP.PublicOrigin == "" {
+		return nil, errors.New("http.allowInsecureSessions requires an explicit http.publicOrigin")
 	}
 	resolvePath := func(value string) string {
 		if value == "" || filepath.IsAbs(value) {
