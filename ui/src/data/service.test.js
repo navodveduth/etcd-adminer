@@ -14,6 +14,23 @@ const service = new DataService({ GetActiveSession: () => session });
 beforeEach(() => vi.resetAllMocks());
 
 describe('DataService', () => {
+  it('reads key history with exact keys, string revisions and caller credentials', async () => {
+    api.get.mockResolvedValue({ data: { items: [] } });
+    const signal = new AbortController().signal;
+    const params = {
+      key: '/key\n日本語',
+      revision: '9007199254740995',
+      beforeRevision: '9007199254740993',
+      limit: 10,
+    };
+    await service.GetKeyHistory(params, signal);
+    expect(api.get).toHaveBeenCalledWith('/api/v1/keys/history', {
+      params,
+      signal,
+      auth: { username: 'alice', password: 'secret' },
+      headers: { 'X-Backend': 'test' },
+    });
+  });
   it('uses the cookie-bound reference instead of sending a remembered password', async () => {
     const remembered = new DataService({
       GetActiveSession: () => ({

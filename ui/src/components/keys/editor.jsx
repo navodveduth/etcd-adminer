@@ -7,12 +7,13 @@ import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import { useTheme } from '@mui/material/styles';
-import { useDataService, useCapabilities } from '../../data/context';
+import { useDataService, useCapabilities, useWorkspaceActive } from '../../data/context';
 import { useReadOnly } from '../../readOnly';
 import { Box, Typography } from '@mui/material';
 import { CopyValue, EmptyState, LoadingState, StatusBadge } from '../shared/page';
 import ConfirmationDialog from '../dialogs/confirmationDialog';
 import { copyText } from '../../data/clipboard';
+import KeyHistoryDialog from './keyHistoryDialog';
 
 const MonacoEditor = lazy(() => import('./monacoEditor'));
 
@@ -25,6 +26,7 @@ export default function EditorComponent({
   actions,
 }) {
   const instanceReadOnly = useReadOnly();
+  const active = useWorkspaceActive();
   const capabilities = useCapabilities();
   const [keyWritable, setKeyWritable] = useState(false);
   const readOnly = instanceReadOnly || (capabilities !== null && !keyWritable);
@@ -53,6 +55,10 @@ export default function EditorComponent({
   );
   const [discardAction, setDiscardAction] = useState('');
   const [copyNotice, setCopyNotice] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  useEffect(() => {
+    if (!active) setHistoryOpen(false);
+  }, [active]);
 
   useEffect(() => {
     if (!capabilities || !etcdKey) return;
@@ -76,6 +82,7 @@ export default function EditorComponent({
     setValue('');
     setMessage(null);
     setSaving(false);
+    setHistoryOpen(false);
     setLeaseMode('preserve');
     setLease('');
     onDirtyChange?.(false);
@@ -237,6 +244,13 @@ export default function EditorComponent({
         <span>
           <b>Revision:</b> {record?.modRevision ?? (isNewKey ? 'New' : 'Unavailable')}
         </span>
+        <Button
+          size="small"
+          disabled={!record || isNewKey || status !== 'ready' || saving}
+          onClick={() => setHistoryOpen(true)}
+        >
+          History
+        </Button>
         <span>
           <b>Lease:</b> {record?.lease && String(record.lease) !== '0' ? record.lease : 'None'}
         </span>
@@ -390,6 +404,15 @@ export default function EditorComponent({
         <Typography role="status" variant="caption" color="text.secondary" sx={{ mt: 1 }}>
           {copyNotice}
         </Typography>
+      )}
+      {historyOpen && record && (
+        <KeyHistoryDialog
+          key={`${etcdKey}:${record.modRevision}`}
+          open
+          onClose={() => setHistoryOpen(false)}
+          etcdKey={etcdKey}
+          revision={record.modRevision}
+        />
       )}
       <ConfirmationDialog
         open={Boolean(discardAction)}

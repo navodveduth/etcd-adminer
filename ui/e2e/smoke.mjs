@@ -224,6 +224,23 @@ try {
             },
           ],
         });
+      case '/api/v1/keys/history':
+        assert.equal(request.method(), 'GET');
+        return json({
+          key: url.searchParams.get('key'),
+          revision: url.searchParams.get('revision'),
+          items: [
+            {
+              value: `${backend}-previous-demo-value`,
+              valueEncoding: 'utf8',
+              modRevision: '30',
+              version: '1',
+              lease: '0',
+            },
+          ],
+          hasMore: false,
+          compacted: false,
+        });
       case '/api/v1/folders': {
         const prefix = url.searchParams.get('prefix') ?? '';
         let entries;
@@ -435,6 +452,25 @@ try {
   await page.locator('.monaco-editor').click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('unsaved-development-draft');
+  const mutationsBeforeHistory = requests.filter((request) => request.method !== 'GET').length;
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const historyDialog = page.getByRole('dialog', { name: 'Key history', exact: true });
+  await historyDialog.getByText('dev-previous-demo-value', { exact: true }).waitFor();
+  await captureDocs('key-history-dark.png');
+  assert.equal(
+    await historyDialog.getByRole('button', { name: 'Save', exact: true }).count(),
+    0,
+    'History must never offer a write/restore action',
+  );
+  await historyDialog.getByRole('button', { name: 'Copy historical value', exact: true }).click();
+  await historyDialog.getByRole('button', { name: 'Close history', exact: true }).click();
+  await historyDialog.waitFor({ state: 'hidden' });
+  await page.getByText('unsaved-development-draft', { exact: true }).waitFor();
+  assert.equal(
+    requests.filter((request) => request.method !== 'GET').length,
+    mutationsBeforeHistory,
+    'Viewing/copying history must not mutate etcd',
+  );
   assert.equal(
     await page.getByRole('button', { name: 'Save', exact: true }).isEnabled(),
     true,

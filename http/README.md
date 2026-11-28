@@ -15,6 +15,8 @@
 - `../internal/keyspace/`: caller-readable ranges, snapshot paging and scoped
   cursor signing, plus immediate-child folder discovery using subtree-skipping
   keys-only seeks, without cross-handler dependencies.
+  Exact-key history walks retained modification revisions in bounded pages,
+  pinned to a key snapshot without crossing its creation boundary.
 - `../internal/browsersession/`: bounded, process-local remembered credentials;
   opaque HttpOnly cookies, per-connection references/expiry and logout revocation.
   `router/` shares one manager between authentication, request validation and

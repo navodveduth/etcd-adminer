@@ -4,11 +4,16 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import EditorComponent from './editor';
 import { ReadOnlyContext } from '../../readOnly';
 
-const { fetchKey, putKey } = vi.hoisted(() => ({ fetchKey: vi.fn(), putKey: vi.fn() }));
+const { fetchKey, putKey, history } = vi.hoisted(() => ({
+  fetchKey: vi.fn(),
+  putKey: vi.fn(),
+  history: vi.fn(),
+}));
 vi.mock('../../data/service', () => ({
   default: class {
     FetchKey = fetchKey;
     PutKey = putKey;
+    GetKeyHistory = history;
   },
 }));
 vi.mock('./monacoEditor', () => ({
@@ -24,6 +29,7 @@ vi.mock('./monacoEditor', () => ({
 beforeEach(() => {
   fetchKey.mockReset();
   putKey.mockReset();
+  history.mockReset();
 });
 
 it('ignores an old response after selecting another key', async () => {
@@ -137,6 +143,29 @@ it('loads an empty value as a saved record with its exact revision', async () =>
   expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
 });
 
+it('opens read-only history while preserving an unsaved editor draft', async () => {
+  const user = userEvent.setup();
+  fetchKey.mockResolvedValue({ key: '/key', value: 'current', modRevision: '42' });
+  history.mockResolvedValue({
+    key: '/key',
+    revision: '42',
+    items: [{ value: 'old', valueEncoding: 'utf8', modRevision: '20', version: '1', lease: '0' }],
+    hasMore: false,
+    compacted: false,
+  });
+  render(<EditorComponent etcdKey="/key" />);
+  const input = await screen.findByRole('textbox', { name: 'Value' });
+  await user.type(input, ' draft');
+  await user.click(screen.getByRole('button', { name: 'History', exact: true }));
+  expect(await screen.findByLabelText('Historical value')).toHaveTextContent('old');
+  await user.click(screen.getByRole('button', { name: 'Close history' }));
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Key history' })).not.toBeInTheDocument(),
+  );
+  expect(input).toHaveValue('current draft');
+  expect(putKey).not.toHaveBeenCalled();
+});
+
 it('disables mutation controls and editing for a read-only instance', async () => {
   fetchKey.mockResolvedValue({ key: '/key', value: 'visible', modRevision: '42' });
   render(
@@ -145,6 +174,7 @@ it('disables mutation controls and editing for a read-only instance', async () =
     </ReadOnlyContext.Provider>,
   );
   expect(await screen.findByRole('textbox', { name: 'Value' })).toHaveAttribute('readonly');
+  expect(screen.getByRole('button', { name: 'History', exact: true })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   expect(putKey).not.toHaveBeenCalled();
 });

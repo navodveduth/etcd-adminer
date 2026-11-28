@@ -12,6 +12,7 @@ editing, lazy project browsing, remembered logins and isolated workspaces.
 | Key browsing    | Backend immediate-child folder discovery, project-scoped subtree prefetch, lazy branch rendering, bounded List pagination, automatic debounced server-side prefix queries, one folder scrollbar |
 | Editor          | YAML/JSON/text, JSON formatting, exact full-path creation, revision-checked create/update, conflict-safe drafts, copy/reload, lease preservation/attachment/removal, right-aligned actions      |
 | Bulk operations | Bounded export/import, preview, exact-key batches, create-only folder duplication, typed destructive confirmations, cancellation and explicit partial-outcome reporting                         |
+| Key history     | Read-only previous values, snapshot-pinned bounded pagination, exact-key RBAC, binary-safe display/copy and explicit compaction notices                                                         |
 | Live data       | Exact/prefix SSE watches, optional List-prefix updates, revision-based reconnect/resync warnings, separate live-change workspace page                                                           |
 | Leases          | TTL inspection, create, one-shot renewal, optional bounded workspace auto-renewal, typed revocation confirmation                                                                                |
 | Administration  | Caller-owned user/role management, permission inspection, protected-account guards, cluster inventory and partial maintenance metrics                                                           |
@@ -415,6 +416,32 @@ temporary-selection fallback on HTTP pages. The fallback restores focus/selectio
 and removes its temporary field; if the browser blocks both methods, select the
 text and copy manually. Copying never saves an editor draft or writes to etcd.
 List pagination's **Next page** button is right-aligned below the key table.
+
+### Read-only key history
+
+Click **History** beside the editor revision to inspect and copy previous values.
+It is available to read-only users and uses their exact-key etcd read permissions;
+there is no restore/save action, and the current value and unsaved draft are untouched.
+Historical values are not persisted in browser storage.
+
+- Etcd revisions are cluster-wide transaction numbers, not timestamps or consecutive
+  per-key versions. History follows each returned `modRevision - 1` backwards,
+  skipping unrelated cluster changes instead of scanning a global revision range.
+- The loaded key revision pins the history snapshot across pagination/concurrent
+  writes. Only retained versions in that key lifetime are listed; traversal stops
+  at its creation revision and does not cross deletion/recreation boundaries.
+- Compacted history cannot be recovered. Partial retained results remain visible
+  with an explicit compaction notice; a compacted starting snapshot is reported as
+  unavailable. This is not a durable audit log or a backup/restore feature.
+- `GET /api/v1/keys/history?key=...&revision=...&beforeRevision=...&limit=10`
+  performs only exact-key reads under a ten-second request deadline. The revision
+  and continuation are decimal int64 strings. Pages default to 10 values, allow
+  at most 20, and have a 4 MiB raw-value budget. The dialog retains at most 100
+  versions or 8 MiB of displayed UTF-8 text. **Load older revisions** is explicit.
+- Empty values remain empty. Non-UTF-8 values are displayed/copied as base64,
+  clearly marked as binary. API responses use `Cache-Control: no-store`.
+
+![Read-only key history with a retained previous value (demo fixture)](resources/screenshots/key-history-dark.png)
 
 For a reproducible disposable-cluster 100k-key API benchmark, run
 `ETCD_TEST_LARGE=1 sh scripts/test-integration.sh -v`. This reports 20 first-page

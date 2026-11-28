@@ -23,14 +23,14 @@ func (clients *Clients) CloseEtcdClient(client *etcd.Client) {
 
 // RequestClient authenticates before caller-scoped metadata discovery and bounds
 // ordinary RPCs. Streaming handlers must manage their own lifetime instead.
-func (clients *Clients) RequestClient(w http.ResponseWriter, r *http.Request, administrator bool) (*etcd.Client, context.Context, func(), bool) {
+func (clients *Clients) RequestClient(w http.ResponseWriter, r *http.Request, administrator bool, options ...func(*etcd.Config)) (*etcd.Client, context.Context, func(), bool) {
 	meta, ok := request.Meta(r.Context())
 	if !ok || meta.Backend == nil {
 		response.WriteError(w, http.StatusInternalServerError, "internal_error", "request metadata missing")
 		return nil, nil, nil, false
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	client, err := meta.Backend.NewClient(meta.User, meta.Pass)
+	client, err := meta.Backend.NewClient(meta.User, meta.Pass, options...)
 	if err != nil {
 		cancel()
 		response.WriteRPCError(w, err)

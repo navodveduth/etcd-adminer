@@ -168,6 +168,126 @@ func TestRBACIntegration(t *testing.T) {
 			}
 		}
 	})
+	t.Run("read-only key history retains exact values and caller RBAC", func(t *testing.T) {
+		const key = "/history-fixture/key\nname"
+		defer func() {
+			_, _ = admin.Delete(ctx, "/history-fixture/", clientv3.WithPrefix())
+			_, _ = admin.UserDelete(ctx, "history-reader")
+			_, _ = admin.RoleDelete(ctx, "history-reader")
+		}()
+		if _, err := admin.UserAdd(ctx, "history-reader", password); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.RoleAdd(ctx, "history-reader"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.RoleGrantPermission(ctx, "history-reader", key, "", clientv3.PermissionType(clientv3.PermRead)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.UserGrantRole(ctx, "history-reader", "history-reader"); err != nil {
+			t.Fatal(err)
+		}
+		first, err := admin.Put(ctx, key, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := admin.Put(ctx, key, "\xff\x00")
+		if err != nil {
+			t.Fatal(err)
+		}
+		third, err := admin.Put(ctx, key, "current")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.Put(ctx, "/history-fixture/forbidden", "private"); err != nil {
+			t.Fatal(err)
+		}
+		router := mux.NewRouter()
+		router.Use(middlewares.ReadOnly(true))
+		routes.Register(router, features, middlewares.NewRequestValidateMiddleware(provider, features.Sessions).ValidateRequest)
+		call := func(query url.Values) *httptest.ResponseRecorder {
+			r := httptest.NewRequest("GET", "/api/v1/keys/history?"+query.Encode(), nil)
+			r.SetBasicAuth("history-reader", password)
+			r.Header.Set("X-Backend", "test")
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r)
+			return w
+		}
+		type entry struct {
+			Value    string `json:"value"`
+			Encoding string `json:"valueEncoding"`
+			Revision string `json:"modRevision"`
+		}
+		type historyPage struct {
+			Items     []entry `json:"items"`
+			Revision  string  `json:"revision"`
+			More      bool    `json:"hasMore"`
+			Next      string  `json:"nextBeforeRevision"`
+			Compacted bool    `json:"compacted"`
+		}
+		query := url.Values{"key": {key}, "revision": {strconv.FormatInt(third.Header.Revision, 10)}, "limit": {"1"}}
+		w := call(query)
+		var page historyPage
+		if w.Code != 200 {
+			t.Fatalf("history: %d %s", w.Code, w.Body.String())
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Items) != 1 || page.Items[0].Value != "/wA=" || page.Items[0].Encoding != "base64" || !page.More || page.Items[0].Revision != strconv.FormatInt(second.Header.Revision, 10) {
+			t.Fatalf("first history page: %s", w.Body.String())
+		}
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("history may be cached")
+		}
+		if _, err := admin.Put(ctx, key, "concurrent change"); err != nil {
+			t.Fatal(err)
+		}
+		query.Set("beforeRevision", page.Next)
+		w = call(query)
+		if w.Code != 200 {
+			t.Fatalf("history continuation: %d %s", w.Code, w.Body.String())
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Items) != 1 || page.Items[0].Value != "" || page.Items[0].Revision != strconv.FormatInt(first.Header.Revision, 10) || page.More {
+			t.Fatal("history pagination lost empty value or snapshot")
+		}
+		denied := url.Values{"key": {"/history-fixture/forbidden"}}
+		if w := call(denied); w.Code != 403 {
+			t.Fatalf("history bypassed exact-key RBAC: %d %s", w.Code, w.Body.String())
+		}
+		if _, err := admin.Compact(ctx, second.Header.Revision); err != nil {
+			t.Fatal(err)
+		}
+		query.Del("beforeRevision")
+		query.Set("limit", "10")
+		w = call(query)
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != 200 || !page.Compacted || page.More {
+			t.Fatalf("compaction not exposed: %d %s", w.Code, w.Body.String())
+		}
+		query.Set("revision", strconv.FormatInt(first.Header.Revision, 10))
+		if w := call(query); w.Code != 409 {
+			t.Fatalf("compacted snapshot: %d %s", w.Code, w.Body.String())
+		}
+		if _, err := admin.Delete(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.Put(ctx, key, "recreated"); err != nil {
+			t.Fatal(err)
+		}
+		w = call(url.Values{"key": {key}})
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != 200 || len(page.Items) != 0 || page.More {
+			t.Fatal("history crossed deletion/recreation boundary")
+		}
+	})
 	t.Run("RBAC administration and legacy protections", func(t *testing.T) {
 		invoke := func(method, path, user, pass, body string, action http.HandlerFunc, vars map[string]string) *httptest.ResponseRecorder {
 			r := httptest.NewRequest(method, path, strings.NewReader(body))

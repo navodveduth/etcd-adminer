@@ -83,6 +83,8 @@ export default class DataService {
   Logout = async (id) => api.delete('/api/v1/sessions', { ...(id ? { params: { id } } : {}) });
   GetFolderPage = async (params, signal) =>
     (await api.get('/api/v1/folders', { ...this.requestConfig(), params, signal })).data;
+  GetKeyHistory = async (params, signal) =>
+    (await api.get('/api/v1/keys/history', { ...this.requestConfig(), params, signal })).data;
 
   GetClusterInfo = async (signal) =>
     (await api.get('/api/clusterinfo', { ...this.requestConfig(), signal })).data;
