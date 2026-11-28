@@ -21,7 +21,9 @@
   session-management routes. References are not bearer credentials: resolving
   one also requires the browser cookie, matching backend and permitted transport.
   HTTPS is the default remote policy. The explicit `http.allowInsecureSessions`
-  exception requires a configured HTTP origin and matching request Host; it uses
+  exception requires a configured HTTP origin; proxies may rewrite the upstream
+  Host without disabling sessions, but the exact browser Origin remains required
+  for issuance and mutations. It uses
   a separate non-Secure cookie and emits a startup warning. It never weakens
   Origin checks or the Secure-cookie policy for HTTPS.
 

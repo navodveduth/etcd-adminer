@@ -102,8 +102,8 @@ func TestInsecureHTTPRequiresExplicitOptInAndOrigin(t *testing.T) {
 		{origin, origin + "/api/auth", false, false},
 		{origin, origin + "/api/auth", true, true},
 		{"", origin + "/api/auth", true, false},
-		{origin, "http://attacker.internal:8080/api/auth", true, false},
-		{origin, "http://admin.internal:9090/api/auth", true, false},
+		{origin, "http://upstream.internal:8080/api/auth", true, true},
+		{origin, "http://admin.internal/api/auth", true, true},
 		{"http://admin.internal:8080/path", origin + "/api/auth", true, false},
 	} {
 		m := New(tc.origin, Options{AllowInsecureHTTP: tc.optedIn})
@@ -163,6 +163,58 @@ func TestInsecureHTTPRequiresExplicitOptInAndOrigin(t *testing.T) {
 	_, secureCookie := issue(t, secure, "https://admin.internal/api/auth", nil, "secure", "one", "alice")
 	if !secureCookie.Secure || secureCookie.Name != "__Host-etcd-adminer" {
 		t.Fatal("HTTP opt-in downgraded HTTPS cookie protection")
+	}
+}
+
+func TestHTTPRememberedSessionsThroughRewritingProxy(t *testing.T) {
+	const origin = "http://admin.internal:8080"
+	for _, host := range []string{"admin.internal", "etcd-adminer.namespace.svc.cluster.local:8080"} {
+		m := New(origin, Options{AllowInsecureHTTP: true})
+		login := request(origin+"/api/auth", nil)
+		login.Host = host
+		w := httptest.NewRecorder()
+		info, err := m.Issue(w, login, Credentials{Profile: "saved", Backend: "one", User: "alice", Password: "server-only"})
+		if err != nil {
+			t.Fatalf("proxy Host %q prevented issuance: %v", host, err)
+		}
+		cookie := w.Result().Cookies()[0]
+		refresh := request(origin+"/api/auth", cookie)
+		refresh.Host = host
+		refresh.Method = http.MethodGet
+		refresh.Header.Del("Origin")
+		listed := httptest.NewRecorder()
+		m.List(listed, refresh)
+		var restored struct {
+			Connections []Connection `json:"connections"`
+		}
+		if err := json.Unmarshal(listed.Body.Bytes(), &restored); err != nil {
+			t.Fatal(err)
+		}
+		if len(restored.Connections) != 1 || restored.Connections[0].ID != info.ID {
+			t.Fatal("proxy rewrite broke session restoration")
+		}
+		if _, ok := m.Resolve(refresh, info.ID); !ok {
+			t.Fatal("proxy rewrite broke cookie authentication")
+		}
+		for _, invalid := range []string{"", "http://attacker.internal:8080", "http://admin.internal", "http://" + host} {
+			if invalid == origin {
+				continue
+			}
+			bad := request(origin+"/api/auth", cookie)
+			bad.Host = host
+			bad.Header.Set("Origin", invalid)
+			bad.Header.Set("X-Forwarded-Host", "admin.internal:8080")
+			bad.Header.Set("X-Forwarded-Proto", "http")
+			if _, err := m.Issue(httptest.NewRecorder(), bad, Credentials{Profile: "bad"}); err == nil {
+				t.Fatalf("accepted proxied login with Origin %q", invalid)
+			}
+			bad.Method = http.MethodDelete
+			logout := httptest.NewRecorder()
+			m.Logout(logout, bad)
+			if logout.Code != http.StatusForbidden {
+				t.Fatal("proxy support weakened logout Origin checks")
+			}
+		}
 	}
 }
 

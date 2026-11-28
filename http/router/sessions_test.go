@@ -24,7 +24,9 @@ func TestHTTPRememberedSessionOptInWiring(t *testing.T) {
 		}
 		for _, path := range []string{"/api/getconfig", "/api/v1/sessions"} {
 			w := httptest.NewRecorder()
-			router.ServeHTTP(w, httptest.NewRequest("GET", "http://admin.internal:8080"+path, nil))
+			// Model the internal Host produced by a reverse proxy while the
+			// configured publicOrigin remains the external browser origin.
+			router.ServeHTTP(w, httptest.NewRequest("GET", "http://upstream.namespace.svc:8080"+path, nil))
 			var result map[string]json.RawMessage
 			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 				t.Fatal(err)

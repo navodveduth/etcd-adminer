@@ -571,7 +571,7 @@ export default function App() {
   );
   useEffect(() => {
     const controller = new AbortController();
-    service
+    const settingsRequest = service
       .GetConfig(controller.signal)
       .then((settings) => {
         if (!controller.signal.aborted) {
@@ -582,17 +582,19 @@ export default function App() {
       .catch(() => {
         if (!controller.signal.aborted) setSettingsError(true);
       });
-    service
+    const sessionsRequest = service
       .GetSessions(controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) new SessionStore().RestoreRemembered(data.connections);
       })
       .catch(() => {
         if (!controller.signal.aborted) new SessionStore().RestoreRemembered([]);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setSessionReady(true);
       });
+    // Do not expose login while cookie support still has its default false
+    // value: a fast sessions response must not turn an early login tab-only.
+    Promise.allSettled([settingsRequest, sessionsRequest]).then(() => {
+      if (!controller.signal.aborted) setSessionReady(true);
+    });
     return () => controller.abort();
   }, [service]);
   return (

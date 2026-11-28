@@ -716,6 +716,7 @@ func TestRBACIntegration(t *testing.T) {
 		router.Use(middlewares.SameOrigin(origin))
 		routes.Register(router, h, middlewares.NewRequestValidateMiddleware(provider, sessions).ValidateRequest)
 		login := httptest.NewRequest("POST", origin+"/api/auth", strings.NewReader(`{"profile":"http-root","remember":true}`))
+		login.Host = "etcd-adminer.common-services.svc:8080"
 		login.SetBasicAuth("root", password)
 		login.Header.Set("X-Backend", "test")
 		login.Header.Set("Origin", origin)
@@ -737,6 +738,7 @@ func TestRBACIntegration(t *testing.T) {
 		}
 		call := func(method, path, originHeader string) *httptest.ResponseRecorder {
 			r := httptest.NewRequest(method, origin+path, nil)
+			r.Host = "etcd-adminer.common-services.svc:8080"
 			r.AddCookie(cookies[0])
 			r.Header.Set("X-Backend", "test")
 			r.Header.Set("X-Connection-ID", authenticated.Session.ID)

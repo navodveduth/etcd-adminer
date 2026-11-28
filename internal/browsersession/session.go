@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 )
@@ -93,7 +92,11 @@ func (m *Manager) transport(r *http.Request) (secure, allowed bool) {
 		if u.Scheme != "http" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 			return false, false
 		}
-		return false, (loopback(u.Host) && loopback(r.Host)) || (m.allowInsecureHTTP && strings.EqualFold(r.Host, u.Host))
+		// publicOrigin is the operator-defined browser origin, not necessarily the
+		// upstream Host: proxies may strip its port or use an internal hostname.
+		// Issuance and cookie-authenticated mutations still require that exact
+		// Origin. Never infer this opt-in from client-supplied forwarded headers.
+		return false, (loopback(u.Host) && loopback(r.Host)) || m.allowInsecureHTTP
 	}
 	return r.TLS != nil, r.TLS != nil || loopback(r.Host)
 }

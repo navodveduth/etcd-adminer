@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import App from './App';
 import { vi, test, expect, beforeEach } from 'vitest';
 import { useTheme } from '@mui/material/styles';
@@ -79,6 +79,25 @@ test('renders an actionable empty connection screen', async () => {
   ).toHaveAttribute('src', '/images/logo.svg');
   expect(await screen.findByRole('heading', { name: 'No saved connections' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'New connection' })).toBeInTheDocument();
+});
+
+test('waits for session support settings before exposing login controls', async () => {
+  let resolveSettings;
+  getConfig.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveSettings = resolve;
+      }),
+  );
+  getSessions.mockResolvedValue({ connections: [], available: true });
+  render(<App />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.getByRole('progressbar', { name: 'Restoring session' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'New connection' })).not.toBeInTheDocument();
+  await act(async () => resolveSettings({ readOnly: false, rememberSessions: true, clusters: [] }));
+  expect(await screen.findByRole('link', { name: 'New connection' })).toBeInTheDocument();
 });
 
 test('returns to Connections when clicking the application name from a connection subpage', async () => {

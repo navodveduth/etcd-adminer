@@ -468,9 +468,10 @@ http:
 ```
 
 This setting defaults to **false** and requires an explicit `publicOrigin`.
-The request Host (including port) must match that configured HTTP origin, and
-the reverse proxy must preserve it. Login and cookie-authenticated mutations
-still require an exact nonempty Origin. The browser receives a separate
+The configured `publicOrigin` is authoritative even when a reverse proxy strips
+the public port or forwards an internal Host. Login and cookie-authenticated
+mutations still require that exact nonempty Origin, including its public port;
+arbitrary forwarded headers never enable cookie sessions. The browser receives a separate
 `etcd-adminer-http` cookie: HttpOnly, host-only, SameSite=Strict, seven-day expiry,
 but **not Secure**. Passwords remain in server memory and never in browser storage.
 HTTPS connections retain their Secure cookie policy even if this flag is enabled.
