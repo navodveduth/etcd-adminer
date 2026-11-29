@@ -20,7 +20,13 @@ import {
   Tab,
 } from '@mui/material';
 import { useDataService } from '../../data/context';
-import { displayKey, encodeKey, parseTransfer, TRANSFER_MAX_FILE_BYTES } from '../../data/transfer';
+import { displayKey, encodeKey, TRANSFER_MAX_FILE_BYTES } from '../../data/transfer';
+import {
+  parseTransferFile,
+  readTransferText,
+  transferFileFormat,
+  TRANSFER_FORMATS,
+} from '../../data/transferFormats';
 import { applyTransfer, exportAllRecords, previewTransfer } from '../../data/transferWorkflow';
 import { useReadOnly } from '../../readOnly';
 import { useWorkspaceActivity } from '../../data/activity';
@@ -42,6 +48,9 @@ export default function Transfer() {
   const [previewPage, setPreviewPage] = useState(0);
   const [confirmation, setConfirmation] = useState('');
   const [prefix, setPrefix] = useState('');
+  const [exportFormat, setExportFormat] = useState('json');
+  const [importFormat, setImportFormat] = useState('auto');
+  const [loadedFormat, setLoadedFormat] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
   const [progress, setProgress] = useState('');
@@ -76,6 +85,7 @@ export default function Transfer() {
     setTask('delete');
     setPreview(null);
     setConfirmation('');
+    setLoadedFormat('');
 
     setRecords(
       location.state.keys.map((key) => {
@@ -175,9 +185,10 @@ export default function Transfer() {
         <Tab label="Bulk delete" value="delete" disabled={busy} />
       </Tabs>
       <Alert severity="info">
-        Logical JSON transfer, not a cluster snapshot. Text keys and values use readable strings;
-        binary fields use an explicit base64 fallback. Revisions and lease IDs are not restored.
-        Overwrites preserve an existing key's lease; new keys have no lease.
+        Logical JSON, YAML or .out transfer, not a cluster snapshot. Text keys and values use
+        readable strings; JSON/YAML binary fields use an explicit base64 fallback, while .out is
+        text-only. Revisions and lease IDs are not restored. Overwrites preserve an existing key's
+        lease; new keys have no lease.
       </Alert>
       {message && (
         <Alert severity={message.severity} role="status">
@@ -194,7 +205,7 @@ export default function Transfer() {
       {task === 'export' && (
         <Section
           title="Export readable keys"
-          description="Logical JSON files, not disaster-recovery snapshots. Keep exported secrets secure."
+          description="Logical transfer files, not disaster-recovery snapshots. Keep exported secrets secure."
         >
           <Stack spacing={2}>
             <TextField
@@ -206,12 +217,44 @@ export default function Transfer() {
                 setMessage(null);
               }}
             />
+            <TextField
+              select
+              label="Export format"
+              value={exportFormat}
+              disabled={busy}
+              onChange={(event) => {
+                setExportFormat(event.target.value);
+                setMessage(null);
+              }}
+            >
+              {Object.entries(TRANSFER_FORMATS).map(([value, format]) => {
+                return (
+                  <MenuItem key={value} value={value}>
+                    {format.label}
+                  </MenuItem>
+                );
+              })}
+            </TextField>
             <Typography variant="body2">
-              Download all readable keys matching this byte prefix in one JSON file. Pages are
-              fetched automatically at one snapshot revision, up to 10,000 keys / 32 MiB and 1,000
-              pages. Narrow the prefix for larger exports. Use a trailing slash for folder-only
-              matching. Files contain secrets—store them securely.
+              Download all readable keys matching this byte prefix in one file. Pages are fetched
+              automatically at one snapshot revision, up to 10,000 keys / 32 MiB and 1,000 pages.
+              Narrow the prefix for larger exports. Use a trailing slash for folder-only matching.
+              Files contain secrets—store them securely.
             </Typography>
+            {exportFormat === 'yaml' && (
+              <Alert severity="info">
+                YAML uses a list of key/value records. Multiline values use literal blocks (value:
+                |), with chomping indicators to preserve exact trailing newlines. Binary fields
+                retain base64 fallback.
+              </Alert>
+            )}
+            {exportFormat === 'out' && (
+              <Alert severity="warning">
+                .out writes each /absolute/key on its own line, followed by its raw value until the
+                next key line. Binary fields, multiline keys and values with a line starting with /
+                cannot be exported safely in this format. Use YAML or JSON for those records.
+              </Alert>
+            )}
             <Button
               variant="outlined"
               disabled={busy}
@@ -219,6 +262,7 @@ export default function Transfer() {
                 return run(async (signal) => {
                   const data = await exportAllRecords(service, prefix, {
                     signal,
+                    format: exportFormat,
                     onProgress: setProgress,
                   });
 
@@ -226,12 +270,13 @@ export default function Transfer() {
                     return;
                   }
 
-                  const blob = new Blob([data.text], { type: 'application/json' });
+                  const format = TRANSFER_FORMATS[exportFormat];
+                  const blob = new Blob([data.text], { type: format.contentType });
                   const url = URL.createObjectURL(blob);
                   const link = document.createElement('a');
 
                   link.href = url;
-                  link.download = `etcd-export-${data.revision}.json`;
+                  link.download = `etcd-export-${data.revision}.${format.extension}`;
                   link.click();
 
                   setTimeout(() => {
@@ -282,11 +327,33 @@ export default function Transfer() {
                 <MenuItem value="create">Create only</MenuItem>
                 <MenuItem value="overwrite">Allow overwrites</MenuItem>
               </TextField>
+              <TextField
+                select
+                label="Import file format"
+                value={importFormat}
+                disabled={busy || readOnly}
+                onChange={(event) => {
+                  setImportFormat(event.target.value);
+                  setLoadedFormat('');
+                  setRecords([]);
+                  invalidate();
+                }}
+                sx={{ minWidth: 200 }}
+              >
+                <MenuItem value="auto">Auto (file extension)</MenuItem>
+                {Object.entries(TRANSFER_FORMATS).map(([value, format]) => {
+                  return (
+                    <MenuItem key={value} value={value}>
+                      {format.label}
+                    </MenuItem>
+                  );
+                })}
+              </TextField>
               <Button component="label" disabled={busy || readOnly}>
-                Choose JSON file
+                Choose JSON, YAML or .out file
                 <input
                   type="file"
-                  accept="application/json,.json"
+                  accept="application/json,application/yaml,text/yaml,text/plain,.json,.yaml,.yml,.out"
                   disabled={busy || readOnly}
                   hidden
                   onChange={async (event) => {
@@ -301,16 +368,20 @@ export default function Transfer() {
                     invalidate();
 
                     setRecords([]);
+                    setLoadedFormat('');
 
                     await run(async (signal) => {
                       if (file.size > TRANSFER_MAX_FILE_BYTES) {
                         throw new Error('File exceeds 32 MiB.');
                       }
 
-                      const text = await file.text();
+                      const text = await readTransferText(file);
+                      const format =
+                        importFormat === 'auto' ? transferFileFormat(file.name) : importFormat;
 
                       if (!signal.aborted) {
-                        setRecords(parseTransfer(text));
+                        setRecords(parseTransferFile(text, format));
+                        setLoadedFormat(format);
                       }
                     }, 'file');
                   }}
@@ -327,9 +398,18 @@ export default function Transfer() {
               <Alert severity="info">
                 Use plain strings, for example:{' '}
                 <code>{'[{"key":"/system/common/example","value":"hello"}]'}</code>. Exported
-                version-1 files and legacy keyBase64/valueBase64 records are also accepted.
-                JSON/YAML values must be strings, not nested objects. Each phase is limited to five
-                minutes.
+                version-1 files and legacy keyBase64/valueBase64 records are also accepted. YAML
+                accepts a list of key/value records; use value: | for embedded multiline YAML. Quote
+                number/boolean values to keep them as strings. Nested value objects are not coerced.
+                Each phase is limited to five minutes.
+              </Alert>
+            )}
+            {(loadedFormat === 'out' || importFormat === 'out') && (
+              <Alert severity="warning">
+                Raw .out has no unambiguous value delimiter: every unindented line beginning with /
+                is treated as a new key. Review every previewed key before confirming. Use JSON or
+                YAML if values contain such lines. Exactly one separator newline is removed after
+                each value; other value newlines are retained.
               </Alert>
             )}
             <Button

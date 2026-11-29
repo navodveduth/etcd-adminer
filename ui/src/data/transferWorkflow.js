@@ -6,6 +6,7 @@ import {
   TRANSFER_MAX_FILE_BYTES,
   TRANSFER_MAX_RECORDS,
 } from './transfer';
+import { formatTransferFile } from './transferFormats';
 
 const MAX_EXPORT_PAGES = 1000;
 const MAX_PHASE_MS = 5 * 60 * 1000;
@@ -22,7 +23,11 @@ function checkRunning(signal, started) {
   }
 }
 
-export async function exportAllRecords(service, prefix, { signal, onProgress = () => {} }) {
+export async function exportAllRecords(
+  service,
+  prefix,
+  { signal, format = 'json', onProgress = () => {} },
+) {
   const started = Date.now();
   const records = [];
   const seenKeys = new Set();
@@ -104,7 +109,7 @@ export async function exportAllRecords(service, prefix, { signal, onProgress = (
     cursor = page.nextCursor;
   } while (true);
 
-  const text = JSON.stringify({ version: 1, revision, records }, null, 2);
+  const text = formatTransferFile({ revision, records }, format);
 
   if (new TextEncoder().encode(text).length > TRANSFER_MAX_FILE_BYTES) {
     throw new Error('Export file exceeds 32 MiB. Narrow the prefix; no file was downloaded.');

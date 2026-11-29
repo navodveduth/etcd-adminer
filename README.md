@@ -328,6 +328,49 @@ import this JSON array directly, without manually base64-encoding anything:
 ]
 ```
 
+Select **YAML** to export the same key/value list with literal multiline values:
+
+```yaml
+- key: /system/common/events
+  value: |
+    - name: "TripCreated"
+      version: 23
+- key: /system/common/enabled
+  value: "true"
+```
+
+Import accepts `.yaml` / `.yml` lists and version-1 YAML records envelopes.
+Keys/values must be strings: quote number/boolean-looking values and keep embedded
+YAML/JSON inside a literal value block rather than a nested object. Export uses
+`|`, `|-` or `|+` as needed to preserve trailing newlines exactly. Single-line
+values are quoted. Binary fields retain their base64 fallback. YAML imports
+reject duplicate fields, aliases, anchors, explicit tags and multiple documents;
+they only read the shallow scalar record schema and never expand tagged objects.
+
+**Plain .out** uses the raw key-line / value-block format:
+
+```text
+/system/common/client_id
+demo-client
+/system/common/events
+- name: TripCreated
+  version: 23
+```
+
+Every unindented line starting with `/` is interpreted as a new absolute key.
+Exactly one separator newline after each value is removed; all other value
+newlines/whitespace are retained. Empty values use a blank line after the key.
+Imports support consistent LF or CRLF record separators. This legacy format is
+inherently ambiguous if a value contains a line starting with `/`: review all
+inferred keys before confirmation. Export rejects such values, binary/control
+data, relative keys and multiline keys rather than emitting a corrupt backup.
+Use YAML or JSON for those cases. `.out` has no embedded revision metadata; the
+export filename still contains the snapshot revision.
+
+The file chooser detects JSON/YAML/.out from the extension by default. Select an
+explicit import format to read a differently named file. All formats use the same
+bounded preview, destination revision checks, typed confirmation and audit flow.
+
 Version-1 `{ "version": 1, "records": [...] }` envelopes are also accepted,
 including legacy `keyBase64` / `valueBase64` records. Each field must use exactly
 one encoding. JSON/YAML content belongs in a value string, not a nested object;

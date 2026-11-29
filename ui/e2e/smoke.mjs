@@ -346,6 +346,15 @@ try {
         const plainImport = body.records.every((record) =>
           Buffer.from(record.keyBase64, 'base64').toString().startsWith('/import-fixture/'),
         );
+        for (const record of body.records) {
+          const key = Buffer.from(record.keyBase64, 'base64').toString();
+          if (key === '/import-fixture/yaml' || key === '/import-fixture/out') {
+            assert.equal(
+              Buffer.from(record.valueBase64, 'base64').toString(),
+              'name: demo\nitems:\n  - first\n',
+            );
+          }
+        }
         if (copyingFolder) {
           assert.equal(body.policy, 'create');
           assert.equal(body.operation, 'import');
@@ -367,14 +376,27 @@ try {
         });
       }
       case '/api/v1/transfer/export': {
-        assert.equal(url.searchParams.get('prefix'), '/app/');
+        const formats = url.searchParams.get('prefix') === '/transfer-formats/';
+        assert.ok(formats || url.searchParams.get('prefix') === '/app/');
         const next = url.searchParams.get('cursor') === 'folder-page-2';
         return json({
           revision: '40',
           records: [
             {
-              keyBase64: Buffer.from(next ? '/app/nested/b' : '/app/a').toString('base64'),
-              valueBase64: Buffer.from('exact original value').toString('base64'),
+              keyBase64: Buffer.from(
+                formats
+                  ? `/transfer-formats/${next ? 'enabled' : 'events'}`
+                  : next
+                    ? '/app/nested/b'
+                    : '/app/a',
+              ).toString('base64'),
+              valueBase64: Buffer.from(
+                formats
+                  ? next
+                    ? 'true'
+                    : '- name: demo\n  enabled: true\n'
+                  : 'exact original value',
+              ).toString('base64'),
             },
           ],
           hasMore: !next,
@@ -727,6 +749,31 @@ try {
     ],
   });
   await page.getByText(/2 records downloaded in one file/).waitFor();
+  await page
+    .getByLabel('Export prefix (blank = all readable keys)', { exact: true })
+    .fill('/transfer-formats/');
+  for (const [label, extension] of [
+    ['YAML', 'yaml'],
+    ['Plain .out', 'out'],
+  ]) {
+    await page.getByRole('combobox', { name: 'Export format', exact: true }).click();
+    await page.getByRole('option', { name: label, exact: true }).click();
+    const nextDownload = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export all under this prefix', exact: true }).click();
+    const file = await nextDownload;
+    assert.ok(file.suggestedFilename().endsWith(`.${extension}`));
+    const text = await readFile(await file.path(), 'utf8');
+    if (extension === 'yaml') {
+      assert.match(text, /- key: \/transfer-formats\/events\n  value: \|\n/);
+      assert.match(text, /value: "true"/);
+    } else {
+      assert.equal(
+        text,
+        '/transfer-formats/events\n- name: demo\n  enabled: true\n\n/transfer-formats/enabled\ntrue\n',
+      );
+    }
+    await page.getByText(/2 records downloaded in one file/).waitFor();
+  }
   await page.getByRole('tab', { name: 'Import', exact: true }).click();
   const importRecords = Array.from({ length: 101 }, (_, index) => ({
     key: `/import-fixture/${index}`,
@@ -760,6 +807,29 @@ try {
       writesBeforeImport,
     6,
   );
+  for (const [extension, text] of [
+    [
+      'yaml',
+      '- key: /import-fixture/yaml\n  value: |\n    name: demo\n    items:\n      - first\n',
+    ],
+    ['out', '/import-fixture/out\nname: demo\nitems:\n  - first\n\n'],
+  ]) {
+    await page
+      .getByRole('region', { name: 'transfer page', exact: true })
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: `readable.${extension}`,
+        mimeType: 'text/plain',
+        buffer: Buffer.from(text),
+      });
+    await page.getByText(/1 exact keys selected/).waitFor();
+    if (extension === 'out')
+      await page.getByText(/Raw .out has no unambiguous value delimiter/).waitFor();
+    await page.getByRole('button', { name: 'Validate & preview', exact: true }).click();
+    await page.getByLabel('Type IMPORT 1 to confirm', { exact: true }).fill('IMPORT 1');
+    await page.getByRole('button', { name: 'Apply atomic batch', exact: true }).click();
+    await page.getByText(/All 1 operations committed atomically/).waitFor();
+  }
   await navigate('Keys');
   await page.getByRole('tab', { name: 'List', exact: true }).click();
   // 720px also checks the layout viewport equivalent of a 1440px browser at 200% zoom.

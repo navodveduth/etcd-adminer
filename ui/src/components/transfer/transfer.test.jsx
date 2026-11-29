@@ -86,7 +86,7 @@ it('does not offer mutations in read-only mode', () => {
 
   expect(screen.getByRole('button', { name: 'Validate & preview' })).toBeDisabled();
 
-  expect(screen.getByRole('button', { name: 'Choose JSON file' })).toHaveAttribute(
+  expect(screen.getByRole('button', { name: 'Choose JSON, YAML or .out file' })).toHaveAttribute(
     'aria-disabled',
     'true',
   );
