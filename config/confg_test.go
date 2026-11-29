@@ -31,7 +31,9 @@ func TestPublicOriginValidation(t *testing.T) {
 
 func TestDefaultConfigurationHasNoStartupCredentials(t *testing.T) {
 	previous := AppConfig
-	t.Cleanup(func() { AppConfig = previous })
+	t.Cleanup(func() {
+		AppConfig = previous
+	})
 	config, err := Parse("../config.default.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +53,9 @@ func TestDefaultConfigurationHasNoStartupCredentials(t *testing.T) {
 
 func TestInsecureSessionsRequireExplicitOrigin(t *testing.T) {
 	previous := AppConfig
-	t.Cleanup(func() { AppConfig = previous })
+	t.Cleanup(func() {
+		AppConfig = previous
+	})
 	for _, tc := range []struct {
 		origin string
 		valid  bool
@@ -75,7 +79,9 @@ func TestInsecureSessionsRequireExplicitOrigin(t *testing.T) {
 
 func TestAuditConfigurationRequiresPersistentPathAndBoundedSize(t *testing.T) {
 	previous := AppConfig
-	t.Cleanup(func() { AppConfig = previous })
+	t.Cleanup(func() {
+		AppConfig = previous
+	})
 	for _, tc := range []struct {
 		yaml  string
 		valid bool

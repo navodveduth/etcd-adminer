@@ -40,7 +40,10 @@ func (clients *Clients) RequestClient(w http.ResponseWriter, r *http.Request, ad
 		response.WriteRPCError(w, err)
 		return nil, nil, nil, false
 	}
-	cleanup := func() { _ = client.Close(); cancel() }
+	cleanup := func() {
+		_ = client.Close()
+		cancel()
+	}
 	if _, err := client.Authenticate(ctx, meta.User, meta.Pass); err != nil {
 		cleanup()
 		response.WriteRPCError(w, err)

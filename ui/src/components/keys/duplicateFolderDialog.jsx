@@ -44,14 +44,16 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
   const deadline = useRef(null);
   const phase = useRef('');
   const confirmed = useRef(0);
-  useEffect(
-    () => () => {
+
+  useEffect(() => {
+    return () => {
       controller.current?.abort();
       clearTimeout(deadline.current);
-    },
-    [],
-  );
+    };
+  }, []);
+
   useWorkspaceActivity('duplicate-folder', busy ? 'Folder copy in progress' : '');
+
   const validation = copyDestinationError(source, destination);
 
   const run = async (applying) => {
@@ -60,17 +62,25 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
       readOnly ||
       validation ||
       (applying && (!preview || confirmation !== `COPY ${preview.count}`))
-    )
+    ) {
       return;
+    }
+
     const abort = new AbortController();
+
     controller.current = abort;
-    deadline.current = setTimeout(() => cancel(true), 120000);
+
+    deadline.current = setTimeout(() => {
+      return cancel(true);
+    }, 120000);
+
     phase.current = applying ? 'apply' : 'preview';
     confirmed.current = 0;
     setBusy(true);
     setMessage(null);
     setComplete(false);
     setProgress(applying ? 'Starting copy…' : 'Reading source snapshot…');
+
     try {
       if (applying) {
         const copied = await applyFolderCopy(service, preview, {
@@ -80,11 +90,16 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
             setProgress(`${count} / ${preview.count} keys confirmed copied.`);
           },
         });
-        if (abort.signal.aborted) return;
+
+        if (abort.signal.aborted) {
+          return;
+        }
+
         setMessage({
           severity: 'success',
           text: `${copied} keys copied to ${preview.destination}. The source was not modified. Copied keys have no lease or expiration.`,
         });
+
         setPreview(null);
         setConfirmation('');
         setComplete(true);
@@ -92,19 +107,25 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
       } else {
         setPreview(null);
         setConfirmation('');
+
         const result = await previewFolderCopy(service, {
           source,
           destination,
           signal: abort.signal,
           onProgress: setProgress,
         });
-        if (!abort.signal.aborted) setPreview(result);
+
+        if (!abort.signal.aborted) {
+          setPreview(result);
+        }
       }
     } catch (error) {
       if (!abort.signal.aborted) {
         setPreview(null);
         setConfirmation('');
+
         const reason = error.response?.data?.message ?? error.message ?? 'Request failed.';
+
         setMessage({
           severity: 'error',
           text: applying
@@ -115,6 +136,7 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
     } finally {
       if (controller.current === abort) {
         clearTimeout(deadline.current);
+
         if (!abort.signal.aborted) {
           setBusy(false);
           phase.current = '';
@@ -122,6 +144,7 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
       }
     }
   };
+
   const cancel = (timedOut = false) => {
     clearTimeout(deadline.current);
     controller.current?.abort();
@@ -129,17 +152,22 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
     setBusy(false);
     setPreview(null);
     setConfirmation('');
+
     setMessage({
       severity: 'warning',
       text: `${timedOut ? 'The 2-minute request limit was reached. ' : ''}${phase.current === 'apply' ? `Copy stopped. ${confirmed.current} keys confirmed copied. The last submitted batch may also have committed. Inspect the destination before retrying; copied keys are not rolled back.` : 'Preview cancelled. No copy was applied.'}`,
     });
+
     phase.current = '';
   };
+
   return (
     <Dialog
       open
       onClose={() => {
-        if (!busy) onClose();
+        if (!busy) {
+          onClose();
+        }
       }}
       aria-labelledby={id}
       maxWidth="md"
@@ -215,21 +243,25 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {preview.pages.flat().map((record) => (
-                      <TableRow key={record.keyBase64}>
-                        <TableCell sx={{ fontFamily: 'monospace' }}>
-                          {displayKey(record.keyBase64)}
-                        </TableCell>
-                        <TableCell>Create only</TableCell>
-                      </TableRow>
-                    ))}
+                    {preview.pages.flat().map((record) => {
+                      return (
+                        <TableRow key={record.keyBase64}>
+                          <TableCell sx={{ fontFamily: 'monospace' }}>
+                            {displayKey(record.keyBase64)}
+                          </TableCell>
+                          <TableCell>Create only</TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </DataTable>
               <TextField
                 label={`Type COPY ${preview.count} to confirm`}
                 value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)}
+                onChange={(event) => {
+                  return setConfirmation(event.target.value);
+                }}
                 disabled={busy || readOnly}
                 fullWidth
               />
@@ -242,13 +274,21 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
           {complete ? 'Done' : 'Close'}
         </Button>
         {busy ? (
-          <Button onClick={() => cancel()}>Cancel request</Button>
+          <Button
+            onClick={() => {
+              return cancel();
+            }}
+          >
+            Cancel request
+          </Button>
         ) : (
           !complete && (
             <Button
               variant={preview ? 'outlined' : 'contained'}
               disabled={readOnly || Boolean(validation)}
-              onClick={() => run(false)}
+              onClick={() => {
+                return run(false);
+              }}
             >
               {preview ? 'Preview again' : 'Preview copy'}
             </Button>
@@ -258,7 +298,9 @@ export default function DuplicateFolderDialog({ source, onClose, onCopied }) {
           <Button
             variant="contained"
             disabled={busy || readOnly || confirmation !== `COPY ${preview.count}`}
-            onClick={() => run(true)}
+            onClick={() => {
+              return run(true);
+            }}
           >
             Duplicate folder
           </Button>

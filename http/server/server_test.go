@@ -15,13 +15,17 @@ func TestStartAndShutdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := Start("127.0.0.1:0", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }), logger)
+	srv, err := Start("127.0.0.1:0", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(204)
+	}), logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	t.Cleanup(func() { _ = srv.ShutDown(ctx) })
+	t.Cleanup(func() {
+		_ = srv.ShutDown(ctx)
+	})
 	client := &http.Client{Timeout: time.Second}
 	resp, err := client.Get("http://" + srv.httpServer.Addr)
 	if err != nil {

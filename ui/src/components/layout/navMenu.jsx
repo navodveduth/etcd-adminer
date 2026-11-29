@@ -42,53 +42,60 @@ const groups = [
 export default function NavMenu({ workspace = false, onNavigate }) {
   const capabilities = useCapabilities();
   const paths = useContext(WorkspacePathsContext);
+
   return (
     <Box sx={{ py: 1 }}>
-      {groups.map((group) => (
-        <Box key={group.label} sx={{ mb: 1.5 }}>
-          <Typography
-            variant="overline"
-            color="text.secondary"
-            sx={{ px: 1.5, fontSize: 10.5, letterSpacing: '.09em', fontWeight: 650 }}
-          >
-            {group.label}
-          </Typography>
-          <List disablePadding>
-            {group.items
-              .filter(({ path }) => path !== 'audit' || capabilities?.administrator)
-              .map(({ path, label, icon: Icon, admin }) => (
-                <ListItemButton
-                  key={path}
-                  component={NavLink}
-                  to={paths[`/${path}`] ?? `/${path}`}
-                  onClick={onNavigate}
-                  title={
-                    workspace && admin && !capabilities?.administrator
-                      ? 'Requires the etcd root role'
-                      : label
-                  }
-                  disabled={workspace && admin && !capabilities?.administrator}
-                  sx={{
-                    borderRadius: 1.5,
-                    py: 1,
-                    mb: 0.25,
-                    '&.active': {
-                      color: 'primary.main',
-                      bgcolor: 'action.selected',
-                      '& .MuiListItemIcon-root': { color: 'primary.main' },
-                      '& .MuiListItemText-primary': { fontWeight: 600 },
-                    },
-                  }}
-                >
-                  <ListItemIcon sx={{ minWidth: 34 }}>
-                    <Icon fontSize="small" />
-                  </ListItemIcon>
-                  <ListItemText primary={label} slotProps={{ primary: { variant: 'body2' } }} />
-                </ListItemButton>
-              ))}
-          </List>
-        </Box>
-      ))}
+      {groups.map((group) => {
+        return (
+          <Box key={group.label} sx={{ mb: 1.5 }}>
+            <Typography
+              variant="overline"
+              color="text.secondary"
+              sx={{ px: 1.5, fontSize: 10.5, letterSpacing: '.09em', fontWeight: 650 }}
+            >
+              {group.label}
+            </Typography>
+            <List disablePadding>
+              {group.items
+                .filter(({ path }) => {
+                  return path !== 'audit' || capabilities?.administrator;
+                })
+                .map(({ path, label, icon: Icon, admin }) => {
+                  return (
+                    <ListItemButton
+                      key={path}
+                      component={NavLink}
+                      to={paths[`/${path}`] ?? `/${path}`}
+                      onClick={onNavigate}
+                      title={
+                        workspace && admin && !capabilities?.administrator
+                          ? 'Requires the etcd root role'
+                          : label
+                      }
+                      disabled={workspace && admin && !capabilities?.administrator}
+                      sx={{
+                        borderRadius: 1.5,
+                        py: 1,
+                        mb: 0.25,
+                        '&.active': {
+                          color: 'primary.main',
+                          bgcolor: 'action.selected',
+                          '& .MuiListItemIcon-root': { color: 'primary.main' },
+                          '& .MuiListItemText-primary': { fontWeight: 600 },
+                        },
+                      }}
+                    >
+                      <ListItemIcon sx={{ minWidth: 34 }}>
+                        <Icon fontSize="small" />
+                      </ListItemIcon>
+                      <ListItemText primary={label} slotProps={{ primary: { variant: 'body2' } }} />
+                    </ListItemButton>
+                  );
+                })}
+            </List>
+          </Box>
+        );
+      })}
       {workspace && !capabilities?.administrator && (
         <Typography
           variant="caption"

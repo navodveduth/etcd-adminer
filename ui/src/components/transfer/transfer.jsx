@@ -31,9 +31,11 @@ export default function Transfer() {
   const location = useLocation();
   const [operation, setOperation] = useState(location.state?.keys ? 'delete' : 'import');
   const [task, setTask] = useState(location.state?.keys ? 'delete' : 'import');
-  const [records, setRecords] = useState(() =>
-    (location.state?.keys ?? []).map((key) => ({ keyBase64: encodeKey(key), valueBase64: '' })),
-  );
+  const [records, setRecords] = useState(() => {
+    return (location.state?.keys ?? []).map((key) => {
+      return { keyBase64: encodeKey(key), valueBase64: '' };
+    });
+  });
   const [policy, setPolicy] = useState('create');
   const [preview, setPreview] = useState(null);
   const [confirmation, setConfirmation] = useState('');
@@ -42,41 +44,67 @@ export default function Transfer() {
   const [pageNumber, setPageNumber] = useState(1);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+
   useWorkspaceActivity('transfer', busy ? 'Transfer in progress' : '');
+
   const controller = useRef(null);
-  useEffect(() => () => controller.current?.abort(), []);
+
   useEffect(() => {
-    if (!location.state?.keys) return;
-    if (controller.current && !controller.current.signal.aborted)
+    return () => {
+      return controller.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!location.state?.keys) {
+      return;
+    }
+
+    if (controller.current && !controller.current.signal.aborted) {
       setMessage({
         severity: 'warning',
         text: 'Selection changed. A previously submitted transaction may already have committed; inspect its keys before retrying.',
       });
+    }
+
     controller.current?.abort();
     setBusy(false);
     setOperation('delete');
     setTask('delete');
     setPreview(null);
     setConfirmation('');
-    setRecords(location.state.keys.map((key) => ({ keyBase64: encodeKey(key), valueBase64: '' })));
+
+    setRecords(
+      location.state.keys.map((key) => {
+        return { keyBase64: encodeKey(key), valueBase64: '' };
+      }),
+    );
   }, [location.key, location.state]);
+
   const invalidate = () => {
     setPreview(null);
     setConfirmation('');
     setMessage(null);
   };
+
   const run = async (action) => {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
+
     const abort = new AbortController();
+
     controller.current = abort;
     setBusy(true);
     setMessage(null);
+
     try {
       await action(abort.signal);
     } catch (error) {
       if (!abort.signal.aborted) {
         setPreview(null);
         setConfirmation('');
+
         setMessage({
           severity: 'error',
           text:
@@ -86,19 +114,25 @@ export default function Transfer() {
         });
       }
     } finally {
-      if (!abort.signal.aborted) setBusy(false);
+      if (!abort.signal.aborted) {
+        setBusy(false);
+      }
     }
   };
+
   const cancel = () => {
     controller.current?.abort();
     setBusy(false);
     invalidate();
+
     setMessage({
       severity: 'warning',
       text: 'Request cancelled. An already submitted transaction may have committed. Inspect the keys and preview again; do not blindly retry.',
     });
   };
+
   const batch = { version: 1, operation, policy, records };
+
   return (
     <Stack spacing={3}>
       <PageHeader
@@ -112,7 +146,11 @@ export default function Transfer() {
         value={task}
         onChange={(_event, value) => {
           setTask(value);
-          if (value !== 'export') setOperation(value);
+
+          if (value !== 'export') {
+            setOperation(value);
+          }
+
           invalidate();
         }}
         aria-label="Transfer task"
@@ -162,10 +200,14 @@ export default function Transfer() {
             <Button
               variant="outlined"
               disabled={busy}
-              onClick={() =>
-                run(async (signal) => {
+              onClick={() => {
+                return run(async (signal) => {
                   const data = await service.ExportPage({ prefix, cursor }, signal);
-                  if (signal.aborted) return;
+
+                  if (signal.aborted) {
+                    return;
+                  }
+
                   const blob = new Blob(
                     [
                       JSON.stringify(
@@ -178,18 +220,24 @@ export default function Transfer() {
                   );
                   const url = URL.createObjectURL(blob);
                   const link = document.createElement('a');
+
                   link.href = url;
                   link.download = `etcd-export-${data.revision}-page-${pageNumber}.json`;
                   link.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                  setTimeout(() => {
+                    return URL.revokeObjectURL(url);
+                  }, 1000);
+
                   setCursor(data.nextCursor ?? '');
                   setPageNumber(data.hasMore ? pageNumber + 1 : 1);
+
                   setMessage({
                     severity: 'success',
                     text: `${data.records.length} records downloaded at revision ${data.revision}. ${data.hasMore ? 'More pages remain; download the next page.' : 'Export complete. Another download starts a new snapshot.'}`,
                   });
-                })
-              }
+                });
+              }}
             >
               {cursor ? `Download next page (${pageNumber})` : 'Download first page'}
             </Button>
@@ -216,11 +264,13 @@ export default function Transfer() {
         >
           <Stack spacing={2}>
             <Stepper activeStep={preview ? 2 : records.length ? 1 : 0} alternativeLabel>
-              {['Select keys', 'Validate & preview', 'Confirm & apply'].map((label) => (
-                <Step key={label}>
-                  <StepLabel>{label}</StepLabel>
-                </Step>
-              ))}
+              {['Select keys', 'Validate & preview', 'Confirm & apply'].map((label) => {
+                return (
+                  <Step key={label}>
+                    <StepLabel>{label}</StepLabel>
+                  </Step>
+                );
+              })}
             </Stepper>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField
@@ -245,11 +295,20 @@ export default function Transfer() {
                   hidden
                   onChange={async (event) => {
                     const file = event.target.files?.[0];
+
                     event.target.value = '';
-                    if (!file) return;
+
+                    if (!file) {
+                      return;
+                    }
+
                     invalidate();
+
                     try {
-                      if (file.size > 2 * 1024 * 1024) throw new Error('File exceeds 2 MiB.');
+                      if (file.size > 2 * 1024 * 1024) {
+                        throw new Error('File exceeds 2 MiB.');
+                      }
+
                       setRecords(parseTransfer(await file.text()));
                     } catch (error) {
                       setRecords([]);
@@ -266,15 +325,16 @@ export default function Transfer() {
             </Typography>
             <Button
               disabled={busy || readOnly || !records.length || records.length > 50}
-              onClick={() =>
-                run(async (signal) => {
+              onClick={() => {
+                return run(async (signal) => {
                   const result = await service.TransferBatch({ ...batch, dryRun: true }, signal);
+
                   if (!signal.aborted) {
                     setPreview(result);
                     setConfirmation('');
                   }
-                })
-              }
+                });
+              }}
             >
               Validate & preview
             </Button>
@@ -298,16 +358,18 @@ export default function Transfer() {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {preview.records.map((record) => (
-                        <TableRow key={record.keyBase64}>
-                          <TableCell sx={{ wordBreak: 'break-all' }}>
-                            {displayKey(record.keyBase64)}
-                          </TableCell>
-                          <TableCell>
-                            {record.expectedRevision === '0' ? 'Absent' : record.expectedRevision}
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {preview.records.map((record) => {
+                        return (
+                          <TableRow key={record.keyBase64}>
+                            <TableCell sx={{ wordBreak: 'break-all' }}>
+                              {displayKey(record.keyBase64)}
+                            </TableCell>
+                            <TableCell>
+                              {record.expectedRevision === '0' ? 'Absent' : record.expectedRevision}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 </DataTable>
@@ -315,7 +377,9 @@ export default function Transfer() {
                   label={`Type ${operation.toUpperCase()} ${records.length} to confirm`}
                   value={confirmation}
                   disabled={busy || readOnly}
-                  onChange={(event) => setConfirmation(event.target.value)}
+                  onChange={(event) => {
+                    return setConfirmation(event.target.value);
+                  }}
                 />
                 <Button
                   color={operation === 'delete' ? 'error' : 'primary'}
@@ -326,23 +390,25 @@ export default function Transfer() {
                     confirmation !== `${operation.toUpperCase()} ${records.length}` ||
                     (operation === 'import' && policy === 'create' && preview.existing > 0)
                   }
-                  onClick={() =>
-                    run(async (signal) => {
+                  onClick={() => {
+                    return run(async (signal) => {
                       const result = await service.TransferBatch(
                         { ...batch, dryRun: false, records: preview.records, confirmation },
                         signal,
                       );
+
                       if (!signal.aborted) {
                         setPreview(null);
                         setRecords([]);
                         setConfirmation('');
+
                         setMessage({
                           severity: 'success',
                           text: `All ${preview.records.length} operations committed atomically at revision ${result.revision}.`,
                         });
                       }
-                    })
-                  }
+                    });
+                  }}
                 >
                   Apply atomic batch
                 </Button>

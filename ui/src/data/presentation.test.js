@@ -9,6 +9,7 @@ it('formats binary units without treating unavailable data as zero', () => {
   expect(formatBytes(1048576)).toBe('1.00 MiB');
   expect(formatBytes(1073741824)).toBe('1.00 GiB');
 });
+
 it('deduplicates matching backend names without changing user-facing case', () => {
   expect(workspaceLabel({ Name: 'DEV', BackEnd: 'dev', UserName: 'Alice' })).toBe('DEV · Alice');
 });

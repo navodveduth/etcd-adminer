@@ -11,6 +11,7 @@ globalThis.MonacoEnvironment = {
     return label === 'json' ? new JsonWorker() : new EditorWorker();
   },
 };
+
 loader.config({ monaco });
 monaco.languages.register({ id: 'yaml', extensions: ['.yaml', '.yml'] });
 monaco.languages.setLanguageConfiguration('yaml', conf);

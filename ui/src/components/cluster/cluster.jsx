@@ -35,8 +35,8 @@ import {
 import { useDataService, useWorkspaceActive } from '../../data/context';
 import { formatBytes } from '../../data/presentation';
 
-const role = (node) =>
-  !node.available
+const role = (node) => {
+  return !node.available
     ? 'Unavailable'
     : node.isLearner
       ? 'Learner'
@@ -45,6 +45,7 @@ const role = (node) =>
         : node.isLeader === 'follower'
           ? 'Follower'
           : 'Unknown';
+};
 
 export default function ClusterInfo() {
   const service = useDataService();
@@ -56,10 +57,16 @@ export default function ClusterInfo() {
   const [version, setVersion] = useState(0);
   const [expanded, setExpanded] = useState(null);
   const [sampledAt, setSampledAt] = useState(null);
+
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      return;
+    }
+
     const controller = new AbortController();
+
     setLoading(true);
+
     service
       .GetClusterInfo(controller.signal)
       .then((result) => {
@@ -70,19 +77,29 @@ export default function ClusterInfo() {
         }
       })
       .catch((error) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setError(
             error.response?.data?.message ??
               'Cluster inventory unavailable. Check this connection and administrator permissions.',
           );
+        }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, version, active]);
+
   const nodes = data?.nodes ?? [];
-  const responding = nodes.filter((node) => node.available);
+  const responding = nodes.filter((node) => {
+    return node.available;
+  });
+
   return (
     <>
       <PageHeader
@@ -92,7 +109,11 @@ export default function ClusterInfo() {
           <Button
             startIcon={<RefreshIcon />}
             variant="outlined"
-            onClick={() => setVersion((value) => value + 1)}
+            onClick={() => {
+              return setVersion((value) => {
+                return value + 1;
+              });
+            }}
             disabled={loading}
           >
             Refresh members
@@ -105,7 +126,11 @@ export default function ClusterInfo() {
           error &&
           `${error}${data ? ' Last successful inventory is shown below and may be stale.' : ''}`
         }
-        onRetry={() => setVersion((value) => value + 1)}
+        onRetry={() => {
+          return setVersion((value) => {
+            return value + 1;
+          });
+        }}
       />
       {!data && loading && <LoadingState label="Loading cluster members" />}
       {data && (
@@ -125,15 +150,24 @@ export default function ClusterInfo() {
             <StatCard
               label="Leader observed"
               value={
-                responding.find((node) => node.isLeader === 'leader')?.name || 'Not identified'
+                responding.find((node) => {
+                  return node.isLeader === 'leader';
+                })?.name || 'Not identified'
               }
               detail="As reported by sampled members"
             />
             <StatCard
               label="Server versions"
               value={
-                [...new Set(responding.map((node) => node.version).filter(Boolean))].join(', ') ||
-                'Unavailable'
+                [
+                  ...new Set(
+                    responding
+                      .map((node) => {
+                        return node.version;
+                      })
+                      .filter(Boolean),
+                  ),
+                ].join(', ') || 'Unavailable'
               }
               detail={sampledAt ? `Last checked ${sampledAt.toLocaleTimeString()}` : ''}
             />
@@ -147,38 +181,52 @@ export default function ClusterInfo() {
                 title="No members reported"
                 description="The backend returned an empty membership list. Refresh or verify the selected cluster."
                 action={
-                  <Button onClick={() => setVersion((value) => value + 1)}>Refresh members</Button>
+                  <Button
+                    onClick={() => {
+                      return setVersion((value) => {
+                        return value + 1;
+                      });
+                    }}
+                  >
+                    Refresh members
+                  </Button>
                 }
               />
             ) : mobile ? (
               <Stack spacing={1.5}>
-                {nodes.map((node) => (
-                  <Accordion key={node.ID} variant="outlined" disableGutters>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography fontWeight={600}>{node.name || 'Unnamed member'}</Typography>
-                        <Stack direction="row" spacing={1} sx={{ mt: 0.75, alignItems: 'center' }}>
-                          <StatusBadge
-                            label={role(node)}
-                            color={
-                              !node.available
-                                ? 'warning'
-                                : node.isLeader === 'leader'
-                                  ? 'primary'
-                                  : 'default'
-                            }
-                          />
-                          <Typography variant="caption" color="text.secondary">
-                            {node.available ? formatBytes(node.dbSize) : 'Status unavailable'}
-                          </Typography>
-                        </Stack>
-                      </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      <Node node={node} />
-                    </AccordionDetails>
-                  </Accordion>
-                ))}
+                {nodes.map((node) => {
+                  return (
+                    <Accordion key={node.ID} variant="outlined" disableGutters>
+                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography fontWeight={600}>{node.name || 'Unnamed member'}</Typography>
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{ mt: 0.75, alignItems: 'center' }}
+                          >
+                            <StatusBadge
+                              label={role(node)}
+                              color={
+                                !node.available
+                                  ? 'warning'
+                                  : node.isLeader === 'leader'
+                                    ? 'primary'
+                                    : 'default'
+                              }
+                            />
+                            <Typography variant="caption" color="text.secondary">
+                              {node.available ? formatBytes(node.dbSize) : 'Status unavailable'}
+                            </Typography>
+                          </Stack>
+                        </Box>
+                      </AccordionSummary>
+                      <AccordionDetails>
+                        <Node node={node} />
+                      </AccordionDetails>
+                    </Accordion>
+                  );
+                })}
               </Stack>
             ) : (
               <DataTable aria-label="Scrollable member inventory">
@@ -194,81 +242,85 @@ export default function ClusterInfo() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {nodes.map((node) => (
-                      <Fragment key={node.ID}>
-                        <TableRow>
-                          <TableCell>
-                            <Typography variant="body2" fontWeight={600}>
-                              {node.name || 'Unnamed member'}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {node.available
-                                ? 'Status responding'
-                                : node.error || 'Status unavailable'}
-                            </Typography>
-                          </TableCell>
-                          <TableCell>
-                            <StatusBadge
-                              label={role(node)}
-                              color={
-                                !node.available
-                                  ? 'warning'
-                                  : node.isLeader === 'leader'
-                                    ? 'primary'
-                                    : 'default'
-                              }
-                            />
-                          </TableCell>
-                          <TableCell>{node.version || 'Unavailable'}</TableCell>
-                          <TableCell>
-                            {node.available ? (
-                              <>
-                                {formatBytes(node.dbSize)}
-                                <Typography
-                                  variant="caption"
-                                  sx={{ display: 'block' }}
-                                  color="text.secondary"
-                                >
-                                  {formatBytes(node.dbSizeInUse)} in use
-                                </Typography>
-                              </>
-                            ) : (
-                              'Unavailable'
-                            )}
-                          </TableCell>
-                          <TableCell sx={{ maxWidth: 300 }}>
-                            <CopyValue
-                              value={node.clientUrls?.[0]}
-                              label={`endpoint for ${node.name || node.ID}`}
-                              mono={false}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <IconButton
-                              aria-label={`Show details for ${node.name || node.ID}`}
-                              aria-expanded={expanded === node.ID}
-                              onClick={() => setExpanded(expanded === node.ID ? null : node.ID)}
-                            >
-                              <ExpandMoreIcon
-                                sx={{
-                                  transform: expanded === node.ID ? 'rotate(180deg)' : undefined,
-                                }}
+                    {nodes.map((node) => {
+                      return (
+                        <Fragment key={node.ID}>
+                          <TableRow>
+                            <TableCell>
+                              <Typography variant="body2" fontWeight={600}>
+                                {node.name || 'Unnamed member'}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {node.available
+                                  ? 'Status responding'
+                                  : node.error || 'Status unavailable'}
+                              </Typography>
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge
+                                label={role(node)}
+                                color={
+                                  !node.available
+                                    ? 'warning'
+                                    : node.isLeader === 'leader'
+                                      ? 'primary'
+                                      : 'default'
+                                }
                               />
-                            </IconButton>
-                          </TableCell>
-                        </TableRow>
-                        <TableRow>
-                          <TableCell
-                            colSpan={6}
-                            sx={{ p: 0, border: expanded === node.ID ? undefined : 0 }}
-                          >
-                            <Collapse in={expanded === node.ID} unmountOnExit>
-                              <Node node={node} />
-                            </Collapse>
-                          </TableCell>
-                        </TableRow>
-                      </Fragment>
-                    ))}
+                            </TableCell>
+                            <TableCell>{node.version || 'Unavailable'}</TableCell>
+                            <TableCell>
+                              {node.available ? (
+                                <>
+                                  {formatBytes(node.dbSize)}
+                                  <Typography
+                                    variant="caption"
+                                    sx={{ display: 'block' }}
+                                    color="text.secondary"
+                                  >
+                                    {formatBytes(node.dbSizeInUse)} in use
+                                  </Typography>
+                                </>
+                              ) : (
+                                'Unavailable'
+                              )}
+                            </TableCell>
+                            <TableCell sx={{ maxWidth: 300 }}>
+                              <CopyValue
+                                value={node.clientUrls?.[0]}
+                                label={`endpoint for ${node.name || node.ID}`}
+                                mono={false}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <IconButton
+                                aria-label={`Show details for ${node.name || node.ID}`}
+                                aria-expanded={expanded === node.ID}
+                                onClick={() => {
+                                  return setExpanded(expanded === node.ID ? null : node.ID);
+                                }}
+                              >
+                                <ExpandMoreIcon
+                                  sx={{
+                                    transform: expanded === node.ID ? 'rotate(180deg)' : undefined,
+                                  }}
+                                />
+                              </IconButton>
+                            </TableCell>
+                          </TableRow>
+                          <TableRow>
+                            <TableCell
+                              colSpan={6}
+                              sx={{ p: 0, border: expanded === node.ID ? undefined : 0 }}
+                            >
+                              <Collapse in={expanded === node.ID} unmountOnExit>
+                                <Node node={node} />
+                              </Collapse>
+                            </TableCell>
+                          </TableRow>
+                        </Fragment>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </DataTable>

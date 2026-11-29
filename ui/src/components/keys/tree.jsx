@@ -28,7 +28,10 @@ import { useReadOnly } from '../../readOnly';
 // unchanged for tree state; a separate opaque ID also covers placeholder items.
 function TreeItem(props) {
   const id = React.useId();
-  const safeID = Array.from(id, (character) => character.codePointAt(0).toString(16)).join('-');
+  const safeID = Array.from(id, (character) => {
+    return character.codePointAt(0).toString(16);
+  }).join('-');
+
   return <MuiTreeItem {...props} id={`key-tree-${safeID}`} />;
 }
 
@@ -72,6 +75,7 @@ export default function FSNavigator(props) {
 
   const handleAction = (action) => {
     handleClose();
+
     switch (action) {
       case 'refresh':
         props.fetchKeys();
@@ -96,19 +100,26 @@ export default function FSNavigator(props) {
   const renderChildren = (nodes) => {
     const remote = props.loadDirectory && nodes.type === 'directory' && !nodes.isVirtual;
     const state = nodes.folderState ?? {};
-    if (!nodes.children?.length && (!remote || (state.loaded && !state.hasMore && !state.error)))
+
+    if (!nodes.children?.length && (!remote || (state.loaded && !state.hasMore && !state.error))) {
       return null;
+    }
+
     if (!expandedIDs.has(nodes.id.toString())) {
       // Preserve the expansion affordance without mounting hidden descendants.
       return <TreeItem itemId={`unloaded:${nodes.id}`} label="Expand to show children" disabled />;
     }
-    const children = (nodes.children ?? []).toSorted(
-      (left, right) => Number(right.type === 'directory') - Number(left.type === 'directory'),
-    );
+
+    const children = (nodes.children ?? []).toSorted((left, right) => {
+      return Number(right.type === 'directory') - Number(left.type === 'directory');
+    });
     const limit = remote && !state.subtree ? children.length : (childLimits[nodes.id] ?? 100);
+
     return (
       <>
-        {children.slice(0, limit).map((node) => renderTree(node))}
+        {children.slice(0, limit).map((node) => {
+          return renderTree(node);
+        })}
         {state.loading && (
           <TreeItem
             itemId={`loading:${nodes.id}`}
@@ -177,7 +188,10 @@ export default function FSNavigator(props) {
                 size="small"
                 onClick={(event) => {
                   event.stopPropagation();
-                  setChildLimits((limits) => ({ ...limits, [nodes.id]: limit + 100 }));
+
+                  setChildLimits((limits) => {
+                    return { ...limits, [nodes.id]: limit + 100 };
+                  });
                 }}
               >
                 Show more in {nodes.name} ({limit} of {children.length} entries)
@@ -191,6 +205,7 @@ export default function FSNavigator(props) {
 
   const renderTree = (nodes) => {
     visibleNodes.set(nodes.id.toString(), nodes);
+
     return (
       <TreeItem
         key={nodes.id}
@@ -201,12 +216,18 @@ export default function FSNavigator(props) {
         data-is-virtual={nodes.isVirtual}
         onClick={(event) => {
           event.stopPropagation();
-          if (nodes.type === 'file' && !nodes.isVirtual) props.onKeyClick(nodes.abspath);
+
+          if (nodes.type === 'file' && !nodes.isVirtual) {
+            props.onKeyClick(nodes.abspath);
+          }
         }}
-        onContextMenu={(event) => handleContextMenu(event, nodes)}
+        onContextMenu={(event) => {
+          return handleContextMenu(event, nodes);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             const position = event.currentTarget.getBoundingClientRect();
+
             event.preventDefault();
             event.stopPropagation();
             setContextMenu({ mouseX: position.left + 24, mouseY: position.top + 24 });
@@ -236,12 +257,15 @@ export default function FSNavigator(props) {
     if (contextMenuSelectedNode === null) {
       return '';
     }
+
     if (contextMenuSelectedNode.type === 'directory') {
       const prefix = contextMenuSelectedNode.abspath.endsWith('/')
         ? contextMenuSelectedNode.abspath
         : `${contextMenuSelectedNode.abspath}/`;
+
       return `Delete ALL keys with raw prefix ${JSON.stringify(prefix)}? This includes keys not shown on this page.`;
     }
+
     return 'Do you really want to delete key ' + contextMenuSelectedNode.abspath + ' ?';
   };
 
@@ -284,14 +308,18 @@ export default function FSNavigator(props) {
         <SimpleTreeView
           aria-label="Key folders"
           expandedItems={expanded}
-          onExpandedItemsChange={(_event, ids) =>
-            setExpansion({ version: props.resetVersion, ids })
-          }
+          onExpandedItemsChange={(_event, ids) => {
+            return setExpansion({ version: props.resetVersion, ids });
+          }}
           onItemExpansionToggle={(_event, id, open) => {
             const node = visibleNodes.get(id);
+
             if (node) {
-              if (open) props.loadDirectory?.(node);
-              else props.cancelDirectory?.(node);
+              if (open) {
+                props.loadDirectory?.(node);
+              } else {
+                props.cancelDirectory?.(node);
+              }
             }
           }}
           slots={{ collapseIcon: FolderOpenIcon, expandIcon: FolderIcon, endIcon: ArticleIcon }}
@@ -309,7 +337,9 @@ export default function FSNavigator(props) {
         }
       >
         <MenuItem
-          onClick={() => handleAction('newfile')}
+          onClick={() => {
+            return handleAction('newfile');
+          }}
           data-id="newfile"
           disabled={
             readOnly ||
@@ -322,7 +352,9 @@ export default function FSNavigator(props) {
           <ListItemText>New File</ListItemText>
         </MenuItem>
         <MenuItem
-          onClick={() => handleAction('newdir')}
+          onClick={() => {
+            return handleAction('newdir');
+          }}
           data-id="newdir"
           disabled={
             readOnly ||
@@ -335,7 +367,9 @@ export default function FSNavigator(props) {
           <ListItemText>New Directory</ListItemText>
         </MenuItem>
         <MenuItem
-          onClick={() => handleAction('duplicate')}
+          onClick={() => {
+            return handleAction('duplicate');
+          }}
           disabled={
             readOnly ||
             contextMenuSelectedNode?.type !== 'directory' ||
@@ -349,7 +383,9 @@ export default function FSNavigator(props) {
           <ListItemText>Duplicate folder…</ListItemText>
         </MenuItem>
         <MenuItem
-          onClick={() => handleAction('delete')}
+          onClick={() => {
+            return handleAction('delete');
+          }}
           data-id="delete"
           disabled={readOnly || !contextMenuSelectedNode?.abspath}
         >
@@ -358,7 +394,12 @@ export default function FSNavigator(props) {
           </ListItemIcon>
           <ListItemText>Delete</ListItemText>
         </MenuItem>
-        <MenuItem onClick={() => handleAction('refresh')} data-id="refresh">
+        <MenuItem
+          onClick={() => {
+            return handleAction('refresh');
+          }}
+          data-id="refresh"
+        >
           <ListItemIcon>
             <RefreshIcon fontSize="small" />
           </ListItemIcon>
@@ -391,7 +432,9 @@ export default function FSNavigator(props) {
         <DuplicateFolderDialog
           key={duplicateSource}
           source={duplicateSource}
-          onClose={() => setDuplicateSource(null)}
+          onClose={() => {
+            return setDuplicateSource(null);
+          }}
           onCopied={props.fetchKeys}
         />
       )}

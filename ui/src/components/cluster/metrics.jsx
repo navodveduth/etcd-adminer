@@ -38,63 +38,91 @@ export default function Metrics() {
   const [interval, setIntervalSeconds] = useState(15);
   const [version, setVersion] = useState(0);
   const [age, setAge] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
     let timer;
     let inFlight = false;
     let failures = 0;
+
     const poll = async () => {
-      if (!active || document.hidden || inFlight || controller.signal.aborted) return;
+      if (!active || document.hidden || inFlight || controller.signal.aborted) {
+        return;
+      }
+
       inFlight = true;
       setLoading(true);
+
       try {
         const data = await service.GetMetrics(controller.signal);
-        if (controller.signal.aborted) return;
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
         setSample(data);
         setError('');
         failures = 0;
-        setHistory((items) => [...items, data].slice(-60));
+
+        setHistory((items) => {
+          return [...items, data].slice(-60);
+        });
       } catch (error) {
         failures++;
-        if (!controller.signal.aborted)
+
+        if (!controller.signal.aborted) {
           setError(
             error.response?.data?.message ??
               'Metrics unavailable. Last successful sample is retained and may be stale.',
           );
+        }
       } finally {
         inFlight = false;
+
         if (!controller.signal.aborted) {
           setLoading(false);
-          if (interval)
+
+          if (interval) {
             timer = setTimeout(poll, Math.min(120, interval * 2 ** Math.min(failures, 3)) * 1000);
+          }
         }
       }
     };
+
     const visible = () => {
       if (!document.hidden) {
         clearTimeout(timer);
         poll();
       }
     };
+
     poll();
     document.addEventListener('visibilitychange', visible);
+
     return () => {
       controller.abort();
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visible);
     };
   }, [service, interval, version, active]);
+
   useEffect(() => {
-    const timer = setInterval(
-      () =>
-        setAge(
-          sample ? Math.max(0, Math.floor((Date.now() - Date.parse(sample.sampledAt)) / 1000)) : 0,
-        ),
-      1000,
-    );
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      return setAge(
+        sample ? Math.max(0, Math.floor((Date.now() - Date.parse(sample.sampledAt)) / 1000)) : 0,
+      );
+    }, 1000);
+
+    return () => {
+      return clearInterval(timer);
+    };
   }, [sample]);
-  const available = sample?.members.filter((member) => member.available) ?? [];
+
+  const available =
+    sample?.members.filter((member) => {
+      return member.available;
+    }) ?? [];
+
   return (
     <Stack spacing={3}>
       <PageHeader
@@ -103,7 +131,11 @@ export default function Metrics() {
         actions={
           <Button
             variant="outlined"
-            onClick={() => setVersion((value) => value + 1)}
+            onClick={() => {
+              return setVersion((value) => {
+                return value + 1;
+              });
+            }}
             disabled={loading}
           >
             Refresh now
@@ -124,7 +156,9 @@ export default function Metrics() {
           size="small"
           label="Refresh"
           value={interval}
-          onChange={(event) => setIntervalSeconds(Number(event.target.value))}
+          onChange={(event) => {
+            return setIntervalSeconds(Number(event.target.value));
+          }}
           sx={{ minWidth: 160 }}
         >
           <MenuItem value={0}>Manual</MenuItem>
@@ -139,7 +173,11 @@ export default function Metrics() {
           error &&
           `${error}${sample ? ' Last successful data is shown below and may be stale.' : ''}`
         }
-        onRetry={() => setVersion((value) => value + 1)}
+        onRetry={() => {
+          return setVersion((value) => {
+            return value + 1;
+          });
+        }}
       />
       {!sample && loading && <LoadingState label="Loading cluster metrics" />}
       {sample && (
@@ -155,25 +193,33 @@ export default function Metrics() {
               ['Endpoints responding', `${available.length} / ${sample.members.length}`],
               [
                 'Leader IDs observed',
-                [...new Set(available.map((member) => member.leader))].join(', ') || 'Unavailable',
+                [
+                  ...new Set(
+                    available.map((member) => {
+                      return member.leader;
+                    }),
+                  ),
+                ].join(', ') || 'Unavailable',
               ],
               ['Active alarms', sample.alarmError ? 'Unavailable' : sample.alarms.length],
-            ].map(([title, value]) => (
-              <StatCard key={title} label={title} value={value} />
-            ))}
+            ].map(([title, value]) => {
+              return <StatCard key={title} label={title} value={value} />;
+            })}
           </Box>
           {sample.truncated && (
             <Alert severity="warning">Only the first 16 configured endpoints are sampled.</Alert>
           )}
           {sample.alarmError && <Alert severity="warning">{sample.alarmError}</Alert>}
-          {sample.alarms.map((alarm) => (
-            <Alert key={`${alarm.member}:${alarm.type}`} severity="error">
-              {alarm.member}: {alarm.type}.{' '}
-              {alarm.type === 'NOSPACE'
-                ? 'Database quota reached. Review retention, compaction and safe defragmentation before disarming.'
-                : 'Investigate member integrity and etcd logs before taking corrective action.'}
-            </Alert>
-          ))}
+          {sample.alarms.map((alarm) => {
+            return (
+              <Alert key={`${alarm.member}:${alarm.type}`} severity="error">
+                {alarm.member}: {alarm.type}.{' '}
+                {alarm.type === 'NOSPACE'
+                  ? 'Database quota reached. Review retention, compaction and safe defragmentation before disarming.'
+                  : 'Investigate member integrity and etcd logs before taking corrective action.'}
+              </Alert>
+            );
+          })}
           <DataTable aria-label="Scrollable metrics table">
             <Table aria-label="Member metrics" size="small">
               <TableHead>
@@ -185,52 +231,56 @@ export default function Metrics() {
                     'Database / in use',
                     'Quota used',
                     'Raft term / applied lag',
-                  ].map((label) => (
-                    <TableCell key={label}>{label}</TableCell>
-                  ))}
+                  ].map((label) => {
+                    return <TableCell key={label}>{label}</TableCell>;
+                  })}
                 </TableRow>
               </TableHead>
               <TableBody>
-                {sample.members.map((member) => (
-                  <TableRow key={member.endpoint}>
-                    <TableCell>
-                      <CopyValue value={member.endpoint} label="metrics endpoint" mono={false} />
-                      <Typography variant="caption" sx={{ display: 'block' }}>
-                        {member.id ?? 'Unknown member'}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      {member.available
-                        ? member.id === member.leader
-                          ? 'Leader'
-                          : member.leader === '0'
-                            ? 'No leader'
-                            : 'Follower'
-                        : member.error}
-                      {member.errors?.map((error) => (
-                        <Alert key={error} severity="warning">
-                          {error}
-                        </Alert>
-                      ))}
-                    </TableCell>
-                    <TableCell>{member.version ?? 'Unavailable'}</TableCell>
-                    <TableCell>
-                      {member.available
-                        ? `${bytes(member.dbSize)} / ${bytes(member.dbInUse)}`
-                        : 'Unavailable'}
-                    </TableCell>
-                    <TableCell>
-                      {member.available && member.quota
-                        ? `${((member.dbSize / member.quota) * 100).toFixed(1)}% of ${bytes(member.quota)}`
-                        : 'Unavailable'}
-                    </TableCell>
-                    <TableCell>
-                      {member.available
-                        ? `${member.term} / ${member.applyLag || 'Unknown'}`
-                        : 'Unavailable'}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {sample.members.map((member) => {
+                  return (
+                    <TableRow key={member.endpoint}>
+                      <TableCell>
+                        <CopyValue value={member.endpoint} label="metrics endpoint" mono={false} />
+                        <Typography variant="caption" sx={{ display: 'block' }}>
+                          {member.id ?? 'Unknown member'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell>
+                        {member.available
+                          ? member.id === member.leader
+                            ? 'Leader'
+                            : member.leader === '0'
+                              ? 'No leader'
+                              : 'Follower'
+                          : member.error}
+                        {member.errors?.map((error) => {
+                          return (
+                            <Alert key={error} severity="warning">
+                              {error}
+                            </Alert>
+                          );
+                        })}
+                      </TableCell>
+                      <TableCell>{member.version ?? 'Unavailable'}</TableCell>
+                      <TableCell>
+                        {member.available
+                          ? `${bytes(member.dbSize)} / ${bytes(member.dbInUse)}`
+                          : 'Unavailable'}
+                      </TableCell>
+                      <TableCell>
+                        {member.available && member.quota
+                          ? `${((member.dbSize / member.quota) * 100).toFixed(1)}% of ${bytes(member.quota)}`
+                          : 'Unavailable'}
+                      </TableCell>
+                      <TableCell>
+                        {member.available
+                          ? `${member.term} / ${member.applyLag || 'Unknown'}`
+                          : 'Unavailable'}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </DataTable>
@@ -245,9 +295,21 @@ export default function Metrics() {
           >
             {sample.members.map((member) => {
               const values = history
-                .map((item) => item.members.find((node) => node.endpoint === member.endpoint))
-                .map((node) => (node?.available ? node.dbSize : null));
-              const maximum = Math.max(1, ...values.filter((value) => value !== null));
+                .map((item) => {
+                  return item.members.find((node) => {
+                    return node.endpoint === member.endpoint;
+                  });
+                })
+                .map((node) => {
+                  return node?.available ? node.dbSize : null;
+                });
+              const maximum = Math.max(
+                1,
+                ...values.filter((value) => {
+                  return value !== null;
+                }),
+              );
+
               return (
                 <Box key={member.endpoint} sx={{ mt: 2 }}>
                   <Typography variant="body2">{member.endpoint}</Typography>
@@ -262,8 +324,8 @@ export default function Metrics() {
                     role="img"
                     aria-label={`Database size samples for ${member.endpoint}`}
                   >
-                    {values.map((value, i) =>
-                      value === null ? null : (
+                    {values.map((value, i) => {
+                      return value === null ? null : (
                         <rect
                           key={i}
                           x={600 - values.length * 10 + i * 10}
@@ -274,8 +336,8 @@ export default function Metrics() {
                         >
                           <title>{bytes(value)}</title>
                         </rect>
-                      ),
-                    )}
+                      );
+                    })}
                   </svg>
                 </Box>
               );

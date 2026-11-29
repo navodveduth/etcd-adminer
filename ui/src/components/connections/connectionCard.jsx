@@ -25,6 +25,7 @@ export default function ConnectionCard({ connection, isActive, openProfile, dele
   const endpoints = (
     Array.isArray(connection.Endpoints) ? connection.Endpoints : [connection.Endpoints]
   ).filter(Boolean);
+
   return (
     <Card
       component="article"
@@ -75,7 +76,9 @@ export default function ConnectionCard({ connection, isActive, openProfile, dele
             aria-haspopup="menu"
             aria-controls={anchor ? `${id}-menu` : undefined}
             aria-expanded={Boolean(anchor)}
-            onClick={(event) => setAnchor(event.currentTarget)}
+            onClick={(event) => {
+              return setAnchor(event.currentTarget);
+            }}
           >
             <MoreVertIcon />
           </IconButton>
@@ -94,15 +97,17 @@ export default function ConnectionCard({ connection, isActive, openProfile, dele
               {endpoints.length > 1 ? 'Endpoints' : 'Endpoint'}
             </Typography>
             {endpoints.length ? (
-              endpoints.map((endpoint) => (
-                <Box key={endpoint} sx={{ fontSize: 14, mt: 0.25 }}>
-                  <CopyValue
-                    value={endpoint}
-                    label={`endpoint for ${connection.Name}`}
-                    mono={false}
-                  />
-                </Box>
-              ))
+              endpoints.map((endpoint) => {
+                return (
+                  <Box key={endpoint} sx={{ fontSize: 14, mt: 0.25 }}>
+                    <CopyValue
+                      value={endpoint}
+                      label={`endpoint for ${connection.Name}`}
+                      mono={false}
+                    />
+                  </Box>
+                );
+              })
             ) : (
               <Typography variant="body2" color="text.secondary">
                 No endpoint advertised
@@ -122,7 +127,9 @@ export default function ConnectionCard({ connection, isActive, openProfile, dele
           fullWidth
           variant="contained"
           endIcon={<ArrowForwardIcon />}
-          onClick={() => openProfile(connection)}
+          onClick={() => {
+            return openProfile(connection);
+          }}
         >
           Open workspace
         </Button>
@@ -131,7 +138,9 @@ export default function ConnectionCard({ connection, isActive, openProfile, dele
         id={`${id}-menu`}
         anchorEl={anchor}
         open={Boolean(anchor)}
-        onClose={() => setAnchor(null)}
+        onClose={() => {
+          return setAnchor(null);
+        }}
       >
         <MenuItem
           onClick={() => {
@@ -144,7 +153,9 @@ export default function ConnectionCard({ connection, isActive, openProfile, dele
         <MenuItem
           component={Link}
           to={`/connection/new?edit=${encodeURIComponent(connection.Name)}`}
-          onClick={() => setAnchor(null)}
+          onClick={() => {
+            return setAnchor(null);
+          }}
         >
           Edit / diagnose
         </MenuItem>

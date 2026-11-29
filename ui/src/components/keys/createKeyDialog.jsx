@@ -31,36 +31,64 @@ export default function CreateKeyDialog({ initialKey = '', onClose, onCreated })
   const keyBytes = new TextEncoder().encode(key).length;
   const valueBytes = new TextEncoder().encode(value).length;
   const valid = keyBytes > 0 && keyBytes <= 8192 && valueBytes <= 128 * 1024;
+
   useWorkspaceActivity('create-key', busy ? 'Creating key' : '');
   useWorkspaceActivity('new-key-draft', dirty ? 'New key draft' : '');
-  useEffect(() => () => controller.current?.abort(), []);
+
   useEffect(() => {
-    if (!dirty && !busy) return;
+    return () => {
+      return controller.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!dirty && !busy) {
+      return;
+    }
+
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = '';
     };
+
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+
+    return () => {
+      return window.removeEventListener('beforeunload', warn);
+    };
   }, [dirty, busy]);
+
   const close = () => {
     if (!busy) {
-      if (dirty) setDiscarding(true);
-      else onClose();
+      if (dirty) {
+        setDiscarding(true);
+      } else {
+        onClose();
+      }
     }
   };
+
   const create = async (event) => {
     event.preventDefault();
-    if (busy || readOnly || !valid) return;
+
+    if (busy || readOnly || !valid) {
+      return;
+    }
+
     const abort = new AbortController();
+
     controller.current = abort;
     setBusy(true);
     setMessage(null);
+
     try {
       await service.PutKey(key, value, '0', undefined, abort.signal);
-      if (!abort.signal.aborted) onCreated(key);
+
+      if (!abort.signal.aborted) {
+        onCreated(key);
+      }
     } catch (error) {
-      if (!abort.signal.aborted)
+      if (!abort.signal.aborted) {
         setMessage({
           severity: 'error',
           text:
@@ -68,10 +96,14 @@ export default function CreateKeyDialog({ initialKey = '', onClose, onCreated })
               ? 'This key already exists. Nothing was overwritten. Choose another path, or open the existing key in the editor.'
               : `${error.response?.data?.message ?? 'Key creation could not be confirmed. Inspect this exact key before retrying.'} Your input is preserved.`,
         });
+      }
     } finally {
-      if (!abort.signal.aborted) setBusy(false);
+      if (!abort.signal.aborted) {
+        setBusy(false);
+      }
     }
   };
+
   return (
     <>
       <Dialog open onClose={close} aria-labelledby={id} fullWidth maxWidth="md">
@@ -145,6 +177,7 @@ export default function CreateKeyDialog({ initialKey = '', onClose, onCreated })
                 onClick={() => {
                   controller.current?.abort();
                   setBusy(false);
+
                   setMessage({
                     severity: 'warning',
                     text: 'Request cancelled. The key may already have been created. Inspect the exact path before retrying; your input is preserved.',
@@ -165,7 +198,9 @@ export default function CreateKeyDialog({ initialKey = '', onClose, onCreated })
         title="Discard new key input?"
         content="The key path and value entered here will be discarded. Your existing editor draft will not be changed. Cancelling does not undo an already submitted request."
         confirmLabel="Discard input"
-        onCancel={() => setDiscarding(false)}
+        onCancel={() => {
+          return setDiscarding(false);
+        }}
         onConfirm={onClose}
       />
     </>

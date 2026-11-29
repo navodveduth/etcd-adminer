@@ -42,7 +42,9 @@ func ReadableRanges(ctx context.Context, auth clientv3.Auth, username string) ([
 }
 
 func mergeRanges(ranges []Range) []Range {
-	sort.Slice(ranges, func(i, j int) bool { return ranges[i].Start < ranges[j].Start })
+	sort.Slice(ranges, func(i, j int) bool {
+		return ranges[i].Start < ranges[j].Start
+	})
 	merged := make([]Range, 0, len(ranges))
 	for _, current := range ranges {
 		if len(merged) == 0 {

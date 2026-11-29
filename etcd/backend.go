@@ -31,5 +31,7 @@ func (be *BackEnd) IsProtectedUser(name string) bool {
 }
 
 func WithProtectedUsers(names ...string) func(*Config) {
-	return func(cfg *Config) { cfg.protectedUsers = append([]string(nil), names...) }
+	return func(cfg *Config) {
+		cfg.protectedUsers = append([]string(nil), names...)
+	}
 }

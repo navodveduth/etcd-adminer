@@ -99,7 +99,9 @@ func TestCookieCredentialsStayCallerScopedAndRequireOriginForMutations(t *testin
 	r.AddCookie(cookie)
 	r.Header.Set("X-Backend", "one")
 	r.Header.Set("X-Connection-ID", info.ID)
-	NewRequestValidateMiddleware(provider, sessions).ValidateRequest(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(401) }).ServeHTTP(httptest.NewRecorder(), r)
+	NewRequestValidateMiddleware(provider, sessions).ValidateRequest(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(401)
+	}).ServeHTTP(httptest.NewRecorder(), r)
 	if _, ok := sessions.Resolve(r, info.ID); ok {
 		t.Fatal("upstream authentication rejection did not revoke remembered session")
 	}

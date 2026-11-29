@@ -27,9 +27,15 @@ export default function NewConnection({ forceRefreshNav }) {
   const rememberAvailable = useRememberSessions();
   const [params] = useSearchParams();
   const editing = params.get('edit');
-  const store = useMemo(() => new SessionStore(), []);
-  const service = useMemo(() => new DataService(), []);
-  const original = useMemo(() => (editing ? store.Get(editing) : null), [editing, store]);
+  const store = useMemo(() => {
+    return new SessionStore();
+  }, []);
+  const service = useMemo(() => {
+    return new DataService();
+  }, []);
+  const original = useMemo(() => {
+    return editing ? store.Get(editing) : null;
+  }, [editing, store]);
   const [name, setName] = useState(original?.Name ?? '');
   const [backend, setBackend] = useState(original?.BackEnd ?? '');
   const [username, setUsername] = useState(original?.UserName ?? '');
@@ -42,45 +48,66 @@ export default function NewConnection({ forceRefreshNav }) {
   const [confirmEdit, setConfirmEdit] = useState(false);
   const controller = useRef(null);
   const navigate = useNavigate();
+
   useEffect(() => {
     const abort = new AbortController();
+
     service
       .GetConfig(abort.signal)
       .then((data) => {
-        if (!abort.signal.aborted) setClusters(data.clusters ?? []);
+        if (!abort.signal.aborted) {
+          setClusters(data.clusters ?? []);
+        }
       })
       .catch(() => {
-        if (!abort.signal.aborted)
+        if (!abort.signal.aborted) {
           setMessage({
             severity: 'error',
             text: 'Could not load configured backends. Check the Adminer server and reload.',
           });
+        }
       });
+
     return () => {
       abort.abort();
       controller.current?.abort();
     };
   }, [service]);
-  const change = (setter) => (event) => {
-    setter(event.target.value);
-    setTested(false);
-    setMessage(null);
+
+  const change = (setter) => {
+    return (event) => {
+      setter(event.target.value);
+      setTested(false);
+      setMessage(null);
+    };
   };
+
   const test = async () => {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
+
     const abort = new AbortController();
+
     controller.current = abort;
     setBusy(true);
     setTested(false);
     setMessage(null);
+
     const start = performance.now();
+
     try {
       const success = await service.TestConnection(username, password, backend, abort.signal, {
         profile: name.trim(),
         remember: rememberAvailable,
       });
-      if (abort.signal.aborted) return;
+
+      if (abort.signal.aborted) {
+        return;
+      }
+
       setTested(success);
+
       setMessage(
         success
           ? {
@@ -93,7 +120,7 @@ export default function NewConnection({ forceRefreshNav }) {
             },
       );
     } catch (error) {
-      if (!abort.signal.aborted)
+      if (!abort.signal.aborted) {
         setMessage({
           severity: 'error',
           text: connectionErrorMessage(
@@ -101,29 +128,45 @@ export default function NewConnection({ forceRefreshNav }) {
             'Connection failed. Verify the configured endpoints, backend TLS/CA/client certificate, server logs, and network reachability. Browser profiles cannot change server-side transport settings.',
           ),
         });
+      }
     } finally {
-      if (!abort.signal.aborted) setBusy(false);
+      if (!abort.signal.aborted) {
+        setBusy(false);
+      }
     }
   };
+
   const save = async (confirmed = false) => {
-    if (!tested || busy || !name.trim()) return;
+    if (!tested || busy || !name.trim()) {
+      return;
+    }
+
     if ((!editing || name.trim() !== editing) && store.Get(name.trim())) {
       setMessage({
         severity: 'error',
         text: 'That profile name already exists. Choose another name.',
       });
+
       return;
     }
+
     if (editing && !confirmed) {
       setConfirmEdit(true);
+
       return;
     }
+
     setConfirmEdit(false);
     setBusy(true);
+
     try {
-      if (editing && editing !== name.trim() && original?.SessionID)
+      if (editing && editing !== name.trim() && original?.SessionID) {
         await service.Logout(original.SessionID);
-      const cluster = clusters.find((item) => item.name === backend);
+      }
+
+      const cluster = clusters.find((item) => {
+        return item.name === backend;
+      });
       const profile = new Session(
         name.trim(),
         backend,
@@ -131,8 +174,13 @@ export default function NewConnection({ forceRefreshNav }) {
         username,
         password,
       );
+
       store.Add(profile);
-      if (editing && editing !== profile.Name) store.Delete({ Name: editing });
+
+      if (editing && editing !== profile.Name) {
+        store.Delete({ Name: editing });
+      }
+
       store.SetActiveSession(profile);
       setPassword('');
       forceRefreshNav?.({ open: true, replaced: editing });
@@ -146,8 +194,12 @@ export default function NewConnection({ forceRefreshNav }) {
       setBusy(false);
     }
   };
+
   const duplicate = Boolean(name.trim() && name.trim() !== editing && store.Get(name.trim()));
-  const selected = clusters.find((item) => item.name === backend);
+  const selected = clusters.find((item) => {
+    return item.name === backend;
+  });
+
   return (
     <Box sx={{ maxWidth: 800, mx: 'auto' }}>
       <PageHeader
@@ -160,11 +212,13 @@ export default function NewConnection({ forceRefreshNav }) {
         }
       />
       <Stepper activeStep={tested ? 2 : busy ? 1 : 0} sx={{ mb: 3 }}>
-        {['Profile details', 'Verify access', 'Open workspace'].map((label) => (
-          <Step key={label}>
-            <StepLabel>{label}</StepLabel>
-          </Step>
-        ))}
+        {['Profile details', 'Verify access', 'Open workspace'].map((label) => {
+          return (
+            <Step key={label}>
+              <StepLabel>{label}</StepLabel>
+            </Step>
+          );
+        })}
       </Stepper>
       <Section
         title="Connection details"
@@ -182,7 +236,9 @@ export default function NewConnection({ forceRefreshNav }) {
             <TextField
               label="Profile name"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                return setName(event.target.value);
+              }}
               disabled={busy}
               autoFocus
               required
@@ -206,22 +262,26 @@ export default function NewConnection({ forceRefreshNav }) {
                   : 'Endpoints and TLS are configured on the Adminer server.'
               }
             >
-              {clusters.map((cluster) => (
-                <MenuItem key={cluster.name} value={cluster.name}>
-                  {cluster.name}
-                </MenuItem>
-              ))}
+              {clusters.map((cluster) => {
+                return (
+                  <MenuItem key={cluster.name} value={cluster.name}>
+                    {cluster.name}
+                  </MenuItem>
+                );
+              })}
             </TextField>
             {selected && (
               <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'action.hover', fontSize: 13 }}>
-                {selected.endpoints?.map((endpoint) => (
-                  <CopyValue
-                    key={endpoint}
-                    value={endpoint}
-                    label="backend endpoint"
-                    mono={false}
-                  />
-                ))}
+                {selected.endpoints?.map((endpoint) => {
+                  return (
+                    <CopyValue
+                      key={endpoint}
+                      value={endpoint}
+                      label="backend endpoint"
+                      mono={false}
+                    />
+                  );
+                })}
               </Box>
             )}
             <Box
@@ -251,7 +311,11 @@ export default function NewConnection({ forceRefreshNav }) {
                         <IconButton
                           aria-label={visible ? 'Hide password' : 'Show password'}
                           disabled={busy}
-                          onClick={() => setVisible((value) => !value)}
+                          onClick={() => {
+                            return setVisible((value) => {
+                              return !value;
+                            });
+                          }}
                         >
                           {visible ? <VisibilityOffOutlinedIcon /> : <VisibilityOutlinedIcon />}
                         </IconButton>
@@ -317,8 +381,12 @@ export default function NewConnection({ forceRefreshNav }) {
         content="Workspaces for the old profile will close, discarding drafts and stopping watches and automatic renewal. The new profile opens only after the verified credentials are saved."
         confirmLabel="Save changes"
         destructive={false}
-        onCancel={() => setConfirmEdit(false)}
-        onConfirm={() => save(true)}
+        onCancel={() => {
+          return setConfirmEdit(false);
+        }}
+        onConfirm={() => {
+          return save(true);
+        }}
       />
     </Box>
   );

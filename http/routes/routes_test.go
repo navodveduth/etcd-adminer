@@ -16,7 +16,9 @@ func TestFeatureRoutesKeepAuthenticationWrapper(t *testing.T) {
 		t.Fatal(err)
 	}
 	Register(router, handler, func(http.HandlerFunc) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusTeapot)
+		})
 	})
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/v1/cluster/metrics"}, {"GET", "/api/v1/capabilities"},

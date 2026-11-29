@@ -1,7 +1,13 @@
 const compareBytes = (left, right) => {
   const a = new TextEncoder().encode(left),
     b = new TextEncoder().encode(right);
-  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
+
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] !== b[i]) {
+      return a[i] - b[i];
+    }
+  }
+
   return a.length - b.length;
 };
 
@@ -10,23 +16,33 @@ const compareBytes = (left, right) => {
 export function patchKeyPage(page, events, partial) {
   let items = [...page.items];
   let stale = false;
+
   for (const event of events) {
-    const index = items.findIndex(
-      (item) => item.key === event.key && item.keyEncoding === event.keyEncoding,
-    );
+    const index = items.findIndex((item) => {
+      return item.key === event.key && item.keyEncoding === event.keyEncoding;
+    });
+
     if (event.type === 'DELETE') {
       if (index >= 0) {
         items.splice(index, 1);
-        if (partial) stale = true;
+
+        if (partial) {
+          stale = true;
+        }
       }
-    } else if (index >= 0) items[index] = { ...items[index], modRevision: event.revision };
-    else if (!partial && items.length < 100)
+    } else if (index >= 0) {
+      items[index] = { ...items[index], modRevision: event.revision };
+    } else if (!partial && items.length < 100) {
       items.push({ key: event.key, keyEncoding: event.keyEncoding, modRevision: event.revision });
-    else stale = true;
+    } else {
+      stale = true;
+    }
   }
-  items.sort((a, b) =>
-    a.keyEncoding === 'utf8' && b.keyEncoding === 'utf8' ? compareBytes(a.key, b.key) : 0,
-  );
+
+  items.sort((a, b) => {
+    return a.keyEncoding === 'utf8' && b.keyEncoding === 'utf8' ? compareBytes(a.key, b.key) : 0;
+  });
+
   return { page: { ...page, items }, stale };
 }
 
@@ -36,11 +52,16 @@ export function reconnectDelay(milliseconds, signal) {
       clearTimeout(timer);
       reject(new DOMException('Aborted', 'AbortError'));
     };
+
     const timer = setTimeout(() => {
       signal.removeEventListener('abort', abort);
       resolve();
     }, milliseconds);
+
     signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) abort();
+
+    if (signal.aborted) {
+      abort();
+    }
   });
 }

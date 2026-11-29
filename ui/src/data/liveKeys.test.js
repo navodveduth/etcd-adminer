@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { patchKeyPage } from './liveKeys';
+
 it('patches complete pages and flags partial membership instead of inventing completeness', () => {
   const page = {
     revision: '42',
@@ -11,8 +12,10 @@ it('patches complete pages and flags partial membership instead of inventing com
     [{ type: 'PUT', key: '/b', keyEncoding: 'utf8', revision: '43' }],
     true,
   );
+
   expect(partial.stale).toBe(true);
   expect(partial.page.items).toEqual(page.items);
+
   const complete = patchKeyPage(
     { ...page, hasMore: false },
     [
@@ -21,6 +24,7 @@ it('patches complete pages and flags partial membership instead of inventing com
     ],
     false,
   );
+
   expect(complete.stale).toBe(false);
   expect(complete.page.items).toEqual([{ key: '/b', keyEncoding: 'utf8', modRevision: '43' }]);
   expect(page.items[0].key).toBe('/a');

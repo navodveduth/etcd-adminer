@@ -24,12 +24,17 @@ function waitToReconnect(milliseconds, signal) {
       clearTimeout(timer);
       reject(new DOMException('Aborted', 'AbortError'));
     };
+
     const timer = setTimeout(() => {
       signal.removeEventListener('abort', abort);
       resolve();
     }, milliseconds);
+
     signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) abort();
+
+    if (signal.aborted) {
+      abort();
+    }
   });
 }
 
@@ -48,39 +53,57 @@ export default function Watch() {
   const [lastRevision, setLastRevision] = useState('0');
   const [events, setEvents] = useState([]);
   const [error, setError] = useState('');
+
   useWorkspaceActivity(
     'watch',
     run ? `Watch: ${status}` : status === 'Needs attention' ? 'Watch needs attention' : '',
   );
+
   useEffect(() => {
-    if (run || !params.has('key')) return;
+    if (run || !params.has('key')) {
+      return;
+    }
+
     setKey(params.get('key'));
     setMode(params.get('mode') === 'exact' ? 'exact' : 'prefix');
   }, [params, run]);
 
   useEffect(() => {
-    if (!run) return;
+    if (!run) {
+      return;
+    }
+
     const controller = new AbortController();
+
     controllerRef.current = controller;
+
     const bound = serviceRef.current;
     const signal = controller.signal;
     let failures = 0;
+
     const listen = async () => {
       while (!signal.aborted) {
         let plannedReconnect = false;
+
         try {
           setStatus(failures ? `Reconnecting (${failures}/5)` : 'Connecting');
+
           await bound.WatchChanges(
             { ...run, afterRevision: revisionRef.current },
             (frame) => {
-              if (signal.aborted) return;
+              if (signal.aborted) {
+                return;
+              }
+
               if (frame.event === 'resync') {
                 const problem = new Error(
                   `${frame.data.message}. Some changes were not delivered. Restart from a known revision or inspect the keys again.`,
                 );
+
                 problem.fatal = true;
                 throw problem;
               }
+
               if (frame.event === 'ready') {
                 setStatus('Live');
                 revisionRef.current = frame.data.revision;
@@ -88,10 +111,18 @@ export default function Watch() {
               } else if (frame.event === 'changes') {
                 const previous = BigInt(revisionRef.current);
                 const incoming = frame.data.events
-                  .filter((event) => BigInt(event.revision) > previous)
-                  .map((event) => ({ ...event, receivedAt: new Date().toLocaleTimeString() }));
+                  .filter((event) => {
+                    return BigInt(event.revision) > previous;
+                  })
+                  .map((event) => {
+                    return { ...event, receivedAt: new Date().toLocaleTimeString() };
+                  });
+
                 if (incoming.length) {
-                  setEvents((current) => [...incoming.reverse(), ...current].slice(0, 500));
+                  setEvents((current) => {
+                    return [...incoming.reverse(), ...current].slice(0, 500);
+                  });
+
                   revisionRef.current = frame.data.revision;
                   setLastRevision(frame.data.revision);
                   failures = 0;
@@ -103,11 +134,17 @@ export default function Watch() {
             },
             signal,
           );
-          if (!plannedReconnect && !signal.aborted)
+
+          if (!plannedReconnect && !signal.aborted) {
             throw new Error('The event stream disconnected.');
+          }
         } catch (problem) {
-          if (signal.aborted) return;
+          if (signal.aborted) {
+            return;
+          }
+
           failures++;
+
           if (
             problem.fatal ||
             [400, 401, 403, 409].includes(problem.response?.status) ||
@@ -116,17 +153,22 @@ export default function Watch() {
             setError(problem.response?.data?.message ?? problem.message);
             setStatus('Needs attention');
             setRun(null);
+
             return;
           }
+
           setStatus(`Reconnecting (${failures}/5)`);
         }
-        if (!signal.aborted)
+
+        if (!signal.aborted) {
           await waitToReconnect(
             plannedReconnect ? 300 : Math.min(1000 * 2 ** failures, 30000),
             signal,
           );
+        }
       }
     };
+
     listen().catch((problem) => {
       if (!signal.aborted) {
         setError(problem.message);
@@ -134,14 +176,21 @@ export default function Watch() {
         setRun(null);
       }
     });
+
     return () => {
       controller.abort();
-      if (serviceRef.current === bound) serviceRef.current = null;
+
+      if (serviceRef.current === bound) {
+        serviceRef.current = null;
+      }
     };
   }, [run]);
 
   const start = () => {
-    if (!key || (fromRevision && !/^\d+$/.test(fromRevision))) return;
+    if (!key || (fromRevision && !/^\d+$/.test(fromRevision))) {
+      return;
+    }
+
     try {
       serviceRef.current = service.BindActiveSession();
       revisionRef.current = fromRevision ? BigInt(fromRevision).toString() : '0';
@@ -178,7 +227,9 @@ export default function Watch() {
             <TextField
               label="Key or prefix"
               value={key}
-              onChange={(event) => setKey(event.target.value)}
+              onChange={(event) => {
+                return setKey(event.target.value);
+              }}
               disabled={Boolean(run)}
               fullWidth
             />
@@ -186,7 +237,9 @@ export default function Watch() {
               select
               label="Watch mode"
               value={mode}
-              onChange={(event) => setMode(event.target.value)}
+              onChange={(event) => {
+                return setMode(event.target.value);
+              }}
               disabled={Boolean(run)}
               sx={{ minWidth: 180 }}
             >
@@ -197,7 +250,9 @@ export default function Watch() {
           <TextField
             label="Resume after revision (optional)"
             value={fromRevision}
-            onChange={(event) => setFromRevision(event.target.value)}
+            onChange={(event) => {
+              return setFromRevision(event.target.value);
+            }}
             disabled={Boolean(run)}
             helperText="Leave blank for new changes from now. Use a known revision to replay newer changes; compacted history cannot be recovered here."
             size="small"
@@ -207,7 +262,9 @@ export default function Watch() {
               <Checkbox
                 checked={values}
                 disabled={Boolean(run)}
-                onChange={(event) => setValues(event.target.checked)}
+                onChange={(event) => {
+                  return setValues(event.target.checked);
+                }}
               />
             }
             label="Include values (may contain secrets)"
@@ -238,7 +295,12 @@ export default function Watch() {
             >
               Stop
             </Button>
-            <Button onClick={() => setEvents([])} disabled={!events.length}>
+            <Button
+              onClick={() => {
+                return setEvents([]);
+              }}
+              disabled={!events.length}
+            >
               Clear visible log
             </Button>
           </Stack>
@@ -264,27 +326,29 @@ export default function Watch() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {events.map((event) => (
-              <TableRow key={`${event.revision}:${event.type}:${event.keyEncoding}:${event.key}`}>
-                <TableCell>{event.receivedAt}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={event.type}
-                    color={event.type === 'DELETE' ? 'warning' : 'success'}
-                  />
-                </TableCell>
-                <TableCell sx={{ wordBreak: 'break-all' }}>
-                  <CopyValue value={event.key} label="event key" />
-                  {event.keyEncoding === 'base64' ? ' (base64)' : ''}
-                </TableCell>
-                <TableCell>{event.revision}</TableCell>
-                <TableCell sx={{ maxWidth: 360, overflow: 'auto' }}>
-                  <code>{event.value === undefined ? 'Not included' : event.value}</code>
-                  {event.valueEncoding === 'base64' ? ' (base64)' : ''}
-                </TableCell>
-              </TableRow>
-            ))}
+            {events.map((event) => {
+              return (
+                <TableRow key={`${event.revision}:${event.type}:${event.keyEncoding}:${event.key}`}>
+                  <TableCell>{event.receivedAt}</TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={event.type}
+                      color={event.type === 'DELETE' ? 'warning' : 'success'}
+                    />
+                  </TableCell>
+                  <TableCell sx={{ wordBreak: 'break-all' }}>
+                    <CopyValue value={event.key} label="event key" />
+                    {event.keyEncoding === 'base64' ? ' (base64)' : ''}
+                  </TableCell>
+                  <TableCell>{event.revision}</TableCell>
+                  <TableCell sx={{ maxWidth: 360, overflow: 'auto' }}>
+                    <code>{event.value === undefined ? 'Not included' : event.value}</code>
+                    {event.valueEncoding === 'base64' ? ' (base64)' : ''}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
             {!events.length && (
               <TableRow>
                 <TableCell colSpan={5}>

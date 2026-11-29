@@ -44,78 +44,115 @@ export default function Leases() {
   const [renewalStatus, setRenewalStatus] = useState('');
   const [sampleTime, setSampleTime] = useState(null);
   const [truncated, setTruncated] = useState(false);
+
   useWorkspaceActivity('renewal', autoRenew ? 'Lease renewal on' : '');
+
   const validTTL = /^\d+$/.test(ttl) && Number(ttl) >= 1 && Number(ttl) <= 604800;
 
   useEffect(() => {
-    if (!autoRenew || autoRenew !== selected || readOnly || !selected) return;
+    if (!autoRenew || autoRenew !== selected || readOnly || !selected) {
+      return;
+    }
+
     const controller = new AbortController();
     const lease = selected;
     const expires = Date.now() + 15 * 60 * 1000;
     let timer;
+
     const renew = async () => {
       if (Date.now() >= expires) {
         setAutoRenew(false);
         setRenewalStatus('Automatic renewal stopped after its 15-minute safety limit.');
+
         return;
       }
+
       try {
         const result = await service.RenewLease(lease, controller.signal);
-        if (controller.signal.aborted) return;
-        if (result.ttl <= 0) throw new Error('Lease expired.');
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        if (result.ttl <= 0) {
+          throw new Error('Lease expired.');
+        }
+
         setRenewalStatus(`Automatically renewed ${lease} at ${new Date().toLocaleTimeString()}.`);
         timer = setTimeout(renew, Math.max(1000, Math.min((result.ttl * 1000) / 3, 30000)));
       } catch (error) {
         if (!controller.signal.aborted) {
           setAutoRenew(false);
+
           setRenewalStatus(
             'Automatic renewal stopped: renewal could not be confirmed. The lease and attached keys may expire.',
           );
+
           setError(
             error.response?.data?.message ?? 'Lease renewal failed. Inspect its current TTL.',
           );
         }
       }
     };
+
     renew();
+
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
   }, [autoRenew, selected, readOnly, service]);
+
   useEffect(() => {
     setAutoRenew(false);
   }, [selected]);
 
   useEffect(() => {
     const controller = new AbortController();
+
     setLoading(true);
+
     service
       .GetLeases(controller.signal)
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
+
         setIDs(data.ids);
-        setSelected((current) => (data.ids.includes(current) ? current : (data.ids[0] ?? '')));
+
+        setSelected((current) => {
+          return data.ids.includes(current) ? current : (data.ids[0] ?? '');
+        });
+
         setTruncated(Boolean(data.truncated));
       })
       .catch((error) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setError(
             error.response?.data?.message ??
               'Could not load leases. Check your connection and refresh.',
           );
+        }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, version]);
 
   useEffect(() => {
     const controller = new AbortController();
+
     setDetail(null);
     setRevoking(false);
     setConfirmation('');
+
     if (selected) {
       service
         .GetLease(selected, controller.signal)
@@ -126,25 +163,36 @@ export default function Leases() {
           }
         })
         .catch((error) => {
-          if (!controller.signal.aborted)
+          if (!controller.signal.aborted) {
             setError(
               error.response?.data?.message ??
                 'Could not inspect this lease. It may have expired; refresh the list.',
             );
+          }
         });
     }
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, selected, version]);
 
   const mutate = async (operation, success) => {
-    if (readOnly || busy) return;
+    if (readOnly || busy) {
+      return;
+    }
+
     setBusy(true);
     setError('');
     setNotice('');
+
     try {
       await operation();
       setNotice(success);
-      setVersion((value) => value + 1);
+
+      setVersion((value) => {
+        return value + 1;
+      });
     } catch (error) {
       setError(
         error.response?.data?.message ??
@@ -166,7 +214,10 @@ export default function Leases() {
         message={error}
         onRetry={() => {
           setError('');
-          setVersion((value) => value + 1);
+
+          setVersion((value) => {
+            return value + 1;
+          });
         }}
       />
       {notice && (
@@ -188,11 +239,14 @@ export default function Leases() {
           component="form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (validTTL)
+
+            if (validTTL) {
               mutate(async () => {
                 const lease = await service.GrantLease(Number(ttl));
+
                 setSelected(lease.id);
               }, 'Lease created. Attach its ID to a key before it expires.');
+            }
           }}
         >
           <Stack
@@ -206,22 +260,28 @@ export default function Leases() {
               ['1 minute', '60'],
               ['1 hour', '3600'],
               ['1 day', '86400'],
-            ].map(([label, seconds]) => (
-              <Button
-                key={seconds}
-                variant={ttl === seconds ? 'outlined' : 'text'}
-                disabled={busy || readOnly}
-                onClick={() => setTTL(seconds)}
-              >
-                {label}
-              </Button>
-            ))}
+            ].map(([label, seconds]) => {
+              return (
+                <Button
+                  key={seconds}
+                  variant={ttl === seconds ? 'outlined' : 'text'}
+                  disabled={busy || readOnly}
+                  onClick={() => {
+                    return setTTL(seconds);
+                  }}
+                >
+                  {label}
+                </Button>
+              );
+            })}
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: 'start' }}>
             <TextField
               label="TTL in seconds"
               value={ttl}
-              onChange={(event) => setTTL(event.target.value)}
+              onChange={(event) => {
+                return setTTL(event.target.value);
+              }}
               disabled={busy || readOnly}
               helperText="1 second to 7 days. The timer starts immediately."
               error={!validTTL}
@@ -247,19 +307,24 @@ export default function Leases() {
             }}
             disabled={loading || busy || !ids.length}
             sx={{ width: { xs: '100%', sm: 300 }, minWidth: 0 }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label="Lease ID"
-                helperText="Search the loaded lease inventory."
-              />
-            )}
+            renderInput={(params) => {
+              return (
+                <TextField
+                  {...params}
+                  label="Lease ID"
+                  helperText="Search the loaded lease inventory."
+                />
+              );
+            }}
           />
           <Button
             disabled={loading || busy}
             onClick={() => {
               setError('');
-              setVersion((value) => value + 1);
+
+              setVersion((value) => {
+                return value + 1;
+              });
             }}
           >
             Refresh leases
@@ -312,12 +377,14 @@ export default function Leases() {
               component="ul"
               sx={{ maxHeight: 240, overflow: 'auto', pl: 2, overflowWrap: 'anywhere' }}
             >
-              {detail.keys.map((item) => (
-                <li key={`${item.keyEncoding}:${item.key}`}>
-                  <code>{item.key}</code>
-                  {item.keyEncoding === 'base64' ? ' (base64)' : ''}
-                </li>
-              ))}
+              {detail.keys.map((item) => {
+                return (
+                  <li key={`${item.keyEncoding}:${item.key}`}>
+                    <code>{item.key}</code>
+                    {item.keyEncoding === 'base64' ? ' (base64)' : ''}
+                  </li>
+                );
+              })}
             </Box>
             <Typography variant="body2" color="text.secondary">
               Renew once resets the TTL once. Optional workspace renewal lasts at most 15 minutes.
@@ -329,7 +396,9 @@ export default function Leases() {
                 <Checkbox
                   checked={autoRenew === selected}
                   disabled={readOnly || busy}
-                  onChange={(event) => setAutoRenew(event.target.checked ? selected : false)}
+                  onChange={(event) => {
+                    return setAutoRenew(event.target.checked ? selected : false);
+                  }}
                 />
               }
               label="Automatically renew in this workspace (15-minute maximum)"
@@ -342,7 +411,11 @@ export default function Leases() {
             <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
               <Button
                 disabled={readOnly || busy}
-                onClick={() => mutate(() => service.RenewLease(detail.id), 'Lease renewed once.')}
+                onClick={() => {
+                  return mutate(() => {
+                    return service.RenewLease(detail.id);
+                  }, 'Lease renewed once.');
+                }}
               >
                 Renew once
               </Button>
@@ -363,7 +436,9 @@ export default function Leases() {
       <Dialog
         open={revoking && Boolean(detail)}
         onClose={() => {
-          if (!busy) setRevoking(false);
+          if (!busy) {
+            setRevoking(false);
+          }
         }}
         aria-labelledby="revoke-lease-title"
         fullWidth
@@ -378,26 +453,34 @@ export default function Leases() {
           <TextField
             label="Type the lease ID to confirm"
             value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
+            onChange={(event) => {
+              return setConfirmation(event.target.value);
+            }}
             fullWidth
             sx={{ mt: 2 }}
             disabled={busy}
           />
         </DialogContent>
         <DialogActions>
-          <Button autoFocus onClick={() => setRevoking(false)} disabled={busy}>
+          <Button
+            autoFocus
+            onClick={() => {
+              return setRevoking(false);
+            }}
+            disabled={busy}
+          >
             Keep lease
           </Button>
           <Button
             color="error"
             disabled={readOnly || busy || confirmation !== detail?.id}
-            onClick={() =>
-              mutate(async () => {
+            onClick={() => {
+              return mutate(async () => {
                 await service.RevokeLease(detail.id);
                 setSelected('');
                 setRevoking(false);
-              }, 'Lease revoked. Attached keys were deleted.')
-            }
+              }, 'Lease revoked. Attached keys were deleted.');
+            }}
           >
             Revoke and delete keys
           </Button>

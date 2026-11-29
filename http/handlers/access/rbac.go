@@ -13,7 +13,9 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
-func validIdentity(name string) bool { return strings.TrimSpace(name) != "" && len(name) <= 1024 }
+func validIdentity(name string) bool {
+	return strings.TrimSpace(name) != "" && len(name) <= 1024
+}
 
 type permissionInput struct {
 	Name           string `json:"name"`

@@ -22,11 +22,14 @@ export default function ConfirmationDialog({
   warning,
 }) {
   const id = useId();
+
   return (
     <Dialog
       open={Boolean(open)}
       onClose={() => {
-        if (!busy) onCancel();
+        if (!busy) {
+          onCancel();
+        }
       }}
       aria-labelledby={id}
       maxWidth="sm"

@@ -38,27 +38,40 @@ import {
 } from './navigation';
 import Connection from './components/connections/connection';
 
-const NewConnection = lazy(() => import('./components/connections/newConnection'));
-const About = lazy(() => import('./components/about'));
+const NewConnection = lazy(() => {
+  return import('./components/connections/newConnection');
+});
+const About = lazy(() => {
+  return import('./components/about');
+});
 
 function Shell({ mode, toggleMode }) {
   const browserLocation = useBrowserLocation();
   const route = parseLocation(browserLocation);
   const saved = useRef(readNavigation());
   const locations = useRef(saved.current.paths);
-  if (route.kind === 'workspace' && !locations.current.has(route.profile))
+
+  if (route.kind === 'workspace' && !locations.current.has(route.profile)) {
     locations.current.set(route.profile, route.path);
+  }
+
   const [connectionPageVersion, setConnectionPageVersion] = useState(0);
-  const store = useMemo(() => new SessionStore(), []);
+  const store = useMemo(() => {
+    return new SessionStore();
+  }, []);
   const [workspaces, setWorkspaces] = useState(() => {
     const names = [
       ...new Set([...saved.current.open, ...(route.kind === 'workspace' ? [route.profile] : [])]),
     ];
+
     return names
-      .filter((name) => store.Get(name)?.Authenticated)
+      .filter((name) => {
+        return store.Get(name)?.Authenticated;
+      })
       .slice(-4)
       .map((name, index) => {
         const profile = store.Get(name);
+
         return {
           id: `workspace-${index + 1}`,
           profile: { Name: profile.Name, BackEnd: profile.BackEnd, UserName: profile.UserName },
@@ -76,7 +89,9 @@ function Shell({ mode, toggleMode }) {
   const nextWorkspaceID = useRef(workspaces.length);
   const selected =
     route.kind === 'workspace'
-      ? workspaces.find((workspace) => workspace.profile.Name === route.profile)
+      ? workspaces.find((workspace) => {
+          return workspace.profile.Name === route.profile;
+        })
       : null;
   const page =
     route.kind === 'workspace' && selected
@@ -84,53 +99,87 @@ function Shell({ mode, toggleMode }) {
       : route.kind === 'about'
         ? 'about'
         : 'connection';
+
   const setPage = (value) => {
     if (value === 'workspace') {
-      const workspace = workspaces.find((item) => item.id === active);
-      if (workspace)
+      const workspace = workspaces.find((item) => {
+        return item.id === active;
+      });
+
+      if (workspace) {
         navigateBrowser(
           workspaceURL(workspace.profile.Name, locations.current.get(workspace.profile.Name)),
         );
-    } else navigateBrowser(value === 'about' ? '/about' : '/connection');
+      }
+    } else {
+      navigateBrowser(value === 'about' ? '/about' : '/connection');
+    }
   };
+
   const workspaceLocationChanged = useCallback((name, path, options) => {
     locations.current.set(name, path);
-    if (options.active && !options.fromBrowser)
+
+    if (options.active && !options.fromBrowser) {
       navigateBrowser(workspaceURL(name, path), { replace: options.replace });
+    }
   }, []);
   const connectionLocationChanged = useCallback((path, options) => {
-    if (!options.fromBrowser) navigateBrowser(path, { replace: options.replace });
+    if (!options.fromBrowser) {
+      navigateBrowser(path, { replace: options.replace });
+    }
   }, []);
+
   useEffect(() => {
-    if (window.location.pathname === '/' && parseLocation(saved.current.last).kind === 'workspace')
+    if (
+      window.location.pathname === '/' &&
+      parseLocation(saved.current.last).kind === 'workspace'
+    ) {
       navigateBrowser(saved.current.last, { replace: true });
+    }
   }, []);
+
   useEffect(() => {
     saveNavigation(
-      workspaces.map((workspace) => workspace.profile.Name),
+      workspaces.map((workspace) => {
+        return workspace.profile.Name;
+      }),
       locations.current,
       browserLocation,
     );
   }, [workspaces, browserLocation]);
+
   useEffect(() => {
     const reconcile = () => {
-      setWorkspaces((current) =>
-        current.filter((workspace) => store.Get(workspace.profile.Name)?.Authenticated),
-      );
-      setConnectionPageVersion((value) => value + 1);
+      setWorkspaces((current) => {
+        return current.filter((workspace) => {
+          return store.Get(workspace.profile.Name)?.Authenticated;
+        });
+      });
+
+      setConnectionPageVersion((value) => {
+        return value + 1;
+      });
     };
+
     const expired = () => {
       setNotice(
         'This remembered login expired or was revoked. Reauthenticate to return to your page.',
       );
+
       reconcile();
     };
-    const auditWarning = () =>
-      setNotice(
+
+    const auditWarning = () => {
+      return setNotice(
         'The audit outcome could not be finalized. A durable intent exists, but the etcd operation may already be committed. Inspect the audit log before retrying.',
       );
+    };
+
     const changed = (event) => {
-      if (event.key !== 'auth-revocation') return;
+      if (event.key !== 'auth-revocation') {
+        return;
+      }
+
       try {
         store.ForgetRuntime(JSON.parse(event.newValue).profile);
         reconcile();
@@ -138,71 +187,118 @@ function Shell({ mode, toggleMode }) {
         /* Ignore malformed notifications. */
       }
     };
+
     window.addEventListener('adminer-session-expired', expired);
     window.addEventListener('adminer-audit-warning', auditWarning);
     window.addEventListener('storage', changed);
+
     return () => {
       window.removeEventListener('adminer-session-expired', expired);
       window.removeEventListener('adminer-audit-warning', auditWarning);
       window.removeEventListener('storage', changed);
     };
   }, [store]);
-  workspaceIDs.current = new Set(workspaces.map((workspace) => workspace.id));
+
+  workspaceIDs.current = new Set(
+    workspaces.map((workspace) => {
+      return workspace.id;
+    }),
+  );
+
   const activityChanged = useCallback((id, kind, label) => {
-    if (!workspaceIDs.current.has(id)) return;
-    setActivities((current) =>
-      current[id]?.[kind] === label
+    if (!workspaceIDs.current.has(id)) {
+      return;
+    }
+
+    setActivities((current) => {
+      return current[id]?.[kind] === label
         ? current
-        : { ...current, [id]: { ...current[id], [kind]: label } },
-    );
+        : { ...current, [id]: { ...current[id], [kind]: label } };
+    });
   }, []);
+
   useEffect(() => {
     setActivities((current) => {
       const retained = Object.fromEntries(
-        Object.entries(current).filter(([id]) => workspaceIDs.current.has(id)),
+        Object.entries(current).filter(([id]) => {
+          return workspaceIDs.current.has(id);
+        }),
       );
+
       return Object.keys(retained).length === Object.keys(current).length ? current : retained;
     });
   }, [workspaces]);
+
   useEffect(() => {
-    if (page === 'workspace' && selected) document.getElementById(`tab-${selected.id}`)?.focus();
+    if (page === 'workspace' && selected) {
+      document.getElementById(`tab-${selected.id}`)?.focus();
+    }
   }, [selected, page]);
+
   const managing = page !== 'workspace';
+
   const sessionChanged = ({ open = true, replaced } = {}) => {
     const profile = store.GetActiveSession();
     const retained = workspaces.filter(({ profile: previous }) => {
-      if (previous.Name === replaced) return false;
+      if (previous.Name === replaced) {
+        return false;
+      }
+
       const current = store.Get(previous.Name);
+
       return (
         (current?.Authenticated || current?.Password !== undefined) &&
         current.BackEnd === previous.BackEnd &&
         current.UserName === previous.UserName
       );
     });
+
     if (!open) {
       setWorkspaces(retained);
-      if (!retained.some((item) => item.id === active)) setActive(retained[0]?.id ?? '');
+
+      if (
+        !retained.some((item) => {
+          return item.id === active;
+        })
+      ) {
+        setActive(retained[0]?.id ?? '');
+      }
+
       return;
     }
+
     if (!profile) {
       setWorkspaces(retained);
-      if (!retained.some((item) => item.id === active)) setActive(retained[0]?.id ?? '');
+
+      if (
+        !retained.some((item) => {
+          return item.id === active;
+        })
+      ) {
+        setActive(retained[0]?.id ?? '');
+      }
+
       return;
     }
-    const existing = retained.find(
-      (item) =>
+
+    const existing = retained.find((item) => {
+      return (
         item.profile.Name === profile.Name &&
         item.profile.BackEnd === profile.BackEnd &&
-        item.profile.UserName === profile.UserName,
-    );
+        item.profile.UserName === profile.UserName
+      );
+    });
+
     if (existing) {
       setActive(existing.id);
       setWorkspaces(retained);
     } else if (retained.length >= 4) {
       setNotice('Four workspaces are already open. Close one before opening another.');
+
       return;
     } else {
       const id = `workspace-${++nextWorkspaceID.current}`;
+
       setWorkspaces([
         ...retained,
         {
@@ -210,46 +306,72 @@ function Shell({ mode, toggleMode }) {
           profile: { Name: profile.Name, BackEnd: profile.BackEnd, UserName: profile.UserName },
         },
       ]);
+
       setActive(id);
     }
+
     navigateBrowser(workspaceURL(profile.Name, locations.current.get(profile.Name)));
   };
+
   const close = (id) => {
-    setClosing(workspaces.find((item) => item.id === id) ?? null);
+    setClosing(
+      workspaces.find((item) => {
+        return item.id === id;
+      }) ?? null,
+    );
   };
+
   const confirmClose = () => {
     const id = closing.id;
-    const retained = workspaces.filter((item) => item.id !== id);
+    const retained = workspaces.filter((item) => {
+      return item.id !== id;
+    });
+
     setWorkspaces(retained);
-    if (active === id) setActive(retained[0]?.id ?? '');
-    if (selected?.id === id)
+
+    if (active === id) {
+      setActive(retained[0]?.id ?? '');
+    }
+
+    if (selected?.id === id) {
       navigateBrowser(
         retained.length
           ? workspaceURL(retained[0].profile.Name, locations.current.get(retained[0].profile.Name))
           : '/connection',
       );
+    }
+
     setClosing(null);
   };
+
   useEffect(() => {
     const shortcuts = (event) => {
       if (event.key === 'F1') {
         event.preventDefault();
         setHelp(true);
       }
+
       if (event.altKey && !event.ctrlKey && /^[1-4]$/.test(event.key)) {
         const workspace = workspaces[Number(event.key) - 1];
+
         if (workspace) {
           event.preventDefault();
           setActive(workspace.id);
+
           navigateBrowser(
             workspaceURL(workspace.profile.Name, locations.current.get(workspace.profile.Name)),
           );
         }
       }
     };
+
     window.addEventListener('keydown', shortcuts);
-    return () => window.removeEventListener('keydown', shortcuts);
+
+    return () => {
+      return window.removeEventListener('keydown', shortcuts);
+    };
   }, [workspaces]);
+
   return (
     <>
       <Box
@@ -281,7 +403,10 @@ function Shell({ mode, toggleMode }) {
               color="inherit"
               aria-label="ETCD Adminer — Connections"
               onClick={() => {
-                setConnectionPageVersion((version) => version + 1);
+                setConnectionPageVersion((version) => {
+                  return version + 1;
+                });
+
                 setPage('connection');
               }}
               sx={{ minWidth: 0, gap: 1.5, px: 0.5 }}
@@ -301,10 +426,22 @@ function Shell({ mode, toggleMode }) {
               </Typography>
             </Button>
           </Box>
-          <Button color="inherit" size="small" onClick={() => setPage('about')}>
+          <Button
+            color="inherit"
+            size="small"
+            onClick={() => {
+              return setPage('about');
+            }}
+          >
             About
           </Button>
-          <Button color="inherit" size="small" onClick={() => setHelp(true)}>
+          <Button
+            color="inherit"
+            size="small"
+            onClick={() => {
+              return setHelp(true);
+            }}
+          >
             Shortcuts
           </Button>
           <IconButton
@@ -330,21 +467,34 @@ function Shell({ mode, toggleMode }) {
             active={managing ? '' : (selected?.id ?? '')}
             onChange={(id) => {
               setActive(id);
-              const workspace = workspaces.find((item) => item.id === id);
-              if (workspace)
+
+              const workspace = workspaces.find((item) => {
+                return item.id === id;
+              });
+
+              if (workspace) {
                 navigateBrowser(
                   workspaceURL(
                     workspace.profile.Name,
                     locations.current.get(workspace.profile.Name),
                   ),
                 );
+              }
             }}
             onClose={close}
-            onConnections={() => setPage('connection')}
+            onConnections={() => {
+              return setPage('connection');
+            }}
           />
         )}
         {notice && (
-          <Alert severity="warning" onClose={() => setNotice('')} sx={{ mb: 2 }}>
+          <Alert
+            severity="warning"
+            onClose={() => {
+              return setNotice('');
+            }}
+            sx={{ mb: 2 }}
+          >
             {notice}
           </Alert>
         )}
@@ -387,42 +537,51 @@ function Shell({ mode, toggleMode }) {
               title="No open workspaces"
               description="Open a saved connection to browse keys and manage your cluster."
               action={
-                <Button variant="contained" onClick={() => setPage('connection')}>
+                <Button
+                  variant="contained"
+                  onClick={() => {
+                    return setPage('connection');
+                  }}
+                >
                   Open a connection
                 </Button>
               }
             />
           )}
         </Suspense>
-        {workspaces.map((workspace) => (
-          <Box
-            key={workspace.id}
-            id={`panel-${workspace.id}`}
-            role="tabpanel"
-            aria-labelledby={`tab-${workspace.id}`}
-            hidden={managing || selected?.id !== workspace.id}
-          >
-            <WorkspaceActivity id={workspace.id} onChange={activityChanged}>
-              <Workspace
-                profile={workspace.profile}
-                active={!managing && selected?.id === workspace.id}
-                initialPath={locations.current.get(workspace.profile.Name) ?? '/keys'}
-                browserPath={
-                  route.kind === 'workspace' && route.profile === workspace.profile.Name
-                    ? route.path
-                    : locations.current.get(workspace.profile.Name)
-                }
-                onLocationChange={(path, options) =>
-                  workspaceLocationChanged(workspace.profile.Name, path, options)
-                }
-              />
-            </WorkspaceActivity>
-          </Box>
-        ))}
+        {workspaces.map((workspace) => {
+          return (
+            <Box
+              key={workspace.id}
+              id={`panel-${workspace.id}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${workspace.id}`}
+              hidden={managing || selected?.id !== workspace.id}
+            >
+              <WorkspaceActivity id={workspace.id} onChange={activityChanged}>
+                <Workspace
+                  profile={workspace.profile}
+                  active={!managing && selected?.id === workspace.id}
+                  initialPath={locations.current.get(workspace.profile.Name) ?? '/keys'}
+                  browserPath={
+                    route.kind === 'workspace' && route.profile === workspace.profile.Name
+                      ? route.path
+                      : locations.current.get(workspace.profile.Name)
+                  }
+                  onLocationChange={(path, options) => {
+                    return workspaceLocationChanged(workspace.profile.Name, path, options);
+                  }}
+                />
+              </WorkspaceActivity>
+            </Box>
+          );
+        })}
       </Container>
       <Dialog
         open={Boolean(closing)}
-        onClose={() => setClosing(null)}
+        onClose={() => {
+          return setClosing(null);
+        }}
         aria-labelledby="close-workspace-title"
         maxWidth="xs"
         fullWidth
@@ -450,7 +609,12 @@ function Shell({ mode, toggleMode }) {
           )}
         </DialogContent>
         <DialogActions>
-          <Button autoFocus onClick={() => setClosing(null)}>
+          <Button
+            autoFocus
+            onClick={() => {
+              return setClosing(null);
+            }}
+          >
             Keep workspace
           </Button>
           <Button color="error" onClick={confirmClose}>
@@ -458,7 +622,13 @@ function Shell({ mode, toggleMode }) {
           </Button>
         </DialogActions>
       </Dialog>
-      <Dialog open={help} onClose={() => setHelp(false)} aria-labelledby="shortcut-help">
+      <Dialog
+        open={help}
+        onClose={() => {
+          return setHelp(false);
+        }}
+        aria-labelledby="shortcut-help"
+      >
         <Box sx={{ position: 'relative' }}>
           <DialogTitle id="shortcut-help" sx={{ pr: 7 }}>
             Keyboard shortcuts
@@ -466,7 +636,9 @@ function Shell({ mode, toggleMode }) {
           <IconButton
             autoFocus
             aria-label="Close help"
-            onClick={() => setHelp(false)}
+            onClick={() => {
+              return setHelp(false);
+            }}
             sx={{ position: 'absolute', right: 12, top: 8 }}
           >
             <CloseIcon />
@@ -507,7 +679,9 @@ function Shell({ mode, toggleMode }) {
 }
 
 export default function App() {
-  const service = useMemo(() => new DataService(), []);
+  const service = useMemo(() => {
+    return new DataService();
+  }, []);
   const [readOnly, setReadOnly] = useState(true);
   const [settingsError, setSettingsError] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
@@ -519,62 +693,61 @@ export default function App() {
       return 'dark';
     }
   });
-  const theme = useMemo(
-    () =>
-      createTheme({
-        palette: {
-          mode,
-          primary: { main: mode === 'dark' ? '#90caf9' : '#1976d2' },
-          background: {
-            default: mode === 'dark' ? '#101721' : '#f4f7fb',
-            paper: mode === 'dark' ? '#182230' : '#ffffff',
+  const theme = useMemo(() => {
+    return createTheme({
+      palette: {
+        mode,
+        primary: { main: mode === 'dark' ? '#90caf9' : '#1976d2' },
+        background: {
+          default: mode === 'dark' ? '#101721' : '#f4f7fb',
+          paper: mode === 'dark' ? '#182230' : '#ffffff',
+        },
+      },
+      shape: { borderRadius: 8 },
+      typography: {
+        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        fontSize: 14,
+        h4: { fontSize: '1.65rem' },
+        h6: { fontSize: '1.05rem' },
+        body1: { fontSize: '.9375rem', lineHeight: 1.6 },
+      },
+      components: {
+        MuiPaper: {
+          defaultProps: { elevation: 0 },
+          styleOverrides: { root: { backgroundImage: 'none' } },
+        },
+        MuiTextField: { defaultProps: { size: 'small', variant: 'outlined' } },
+        MuiButton: {
+          defaultProps: { disableElevation: true },
+          styleOverrides: { root: { textTransform: 'none', fontWeight: 550, minHeight: 36 } },
+        },
+        MuiTableCell: {
+          styleOverrides: {
+            head: { fontWeight: 600 },
+            root: { paddingTop: 14, paddingBottom: 14 },
           },
         },
-        shape: { borderRadius: 8 },
-        typography: {
-          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-          fontSize: 14,
-          h4: { fontSize: '1.65rem' },
-          h6: { fontSize: '1.05rem' },
-          body1: { fontSize: '.9375rem', lineHeight: 1.6 },
+        MuiDialogActions: {
+          styleOverrides: { root: { padding: '16px 24px', gap: 4, flexWrap: 'wrap' } },
         },
-        components: {
-          MuiPaper: {
-            defaultProps: { elevation: 0 },
-            styleOverrides: { root: { backgroundImage: 'none' } },
-          },
-          MuiTextField: { defaultProps: { size: 'small', variant: 'outlined' } },
-          MuiButton: {
-            defaultProps: { disableElevation: true },
-            styleOverrides: { root: { textTransform: 'none', fontWeight: 550, minHeight: 36 } },
-          },
-          MuiTableCell: {
-            styleOverrides: {
-              head: { fontWeight: 600 },
-              root: { paddingTop: 14, paddingBottom: 14 },
-            },
-          },
-          MuiDialogActions: {
-            styleOverrides: { root: { padding: '16px 24px', gap: 4, flexWrap: 'wrap' } },
-          },
-          MuiTabs: { styleOverrides: { indicator: { display: 'none' } } },
-          MuiTab: {
-            styleOverrides: {
-              root: {
-                textTransform: 'none',
-                minHeight: 44,
-                borderBottom: '2px solid transparent',
-                '&.Mui-selected': {
-                  borderBottomColor: mode === 'dark' ? '#90caf9' : '#1976d2',
-                  fontWeight: 600,
-                },
+        MuiTabs: { styleOverrides: { indicator: { display: 'none' } } },
+        MuiTab: {
+          styleOverrides: {
+            root: {
+              textTransform: 'none',
+              minHeight: 44,
+              borderBottom: '2px solid transparent',
+              '&.Mui-selected': {
+                borderBottomColor: mode === 'dark' ? '#90caf9' : '#1976d2',
+                fontWeight: 600,
               },
             },
           },
         },
-      }),
-    [mode],
-  );
+      },
+    });
+  }, [mode]);
+
   useEffect(() => {
     const controller = new AbortController();
     const settingsRequest = service
@@ -586,23 +759,36 @@ export default function App() {
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSettingsError(true);
+        if (!controller.signal.aborted) {
+          setSettingsError(true);
+        }
       });
     const sessionsRequest = service
       .GetSessions(controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) new SessionStore().RestoreRemembered(data.connections);
+        if (!controller.signal.aborted) {
+          new SessionStore().RestoreRemembered(data.connections);
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) new SessionStore().RestoreRemembered([]);
+        if (!controller.signal.aborted) {
+          new SessionStore().RestoreRemembered([]);
+        }
       });
+
     // Do not expose login while cookie support still has its default false
     // value: a fast sessions response must not turn an early login tab-only.
     Promise.allSettled([settingsRequest, sessionsRequest]).then(() => {
-      if (!controller.signal.aborted) setSessionReady(true);
+      if (!controller.signal.aborted) {
+        setSessionReady(true);
+      }
     });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service]);
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
@@ -618,17 +804,19 @@ export default function App() {
           {sessionReady ? (
             <Shell
               mode={mode}
-              toggleMode={() =>
-                setMode((previous) => {
+              toggleMode={() => {
+                return setMode((previous) => {
                   const next = previous === 'dark' ? 'light' : 'dark';
+
                   try {
                     localStorage.setItem('themeMode', next);
                   } catch {
                     /* Memory-only preference. */
                   }
+
                   return next;
-                })
-              }
+                });
+              }}
             />
           ) : (
             <CircularProgress aria-label="Restoring session" />

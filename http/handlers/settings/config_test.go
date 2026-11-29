@@ -12,7 +12,9 @@ import (
 
 func TestConfigReportsReadOnlyWithoutCredentialSources(t *testing.T) {
 	previous := config.AppConfig
-	t.Cleanup(func() { config.AppConfig = previous })
+	t.Cleanup(func() {
+		config.AppConfig = previous
+	})
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	data := "http:\n  readOnly: true\netcd:\n- name: local\n  endpoints: [http://localhost:2379]\n  protectedUsers: [managed-user]\n  superadmin:\n    username: root\n    passwordFile: /secrets/privileged-password\n"
 	if err := os.WriteFile(path, []byte(data), 0600); err != nil {

@@ -22,22 +22,27 @@ export default function NewKeyDialog({
   const id = useId();
   const [name, setName] = useState('');
   const [invalid, setInvalid] = useState(false);
+
   useEffect(() => {
     if (open) {
       setName('');
       setInvalid(false);
     }
   }, [open]);
+
   return (
     <Dialog open={Boolean(open)} onClose={handleClose} aria-labelledby={id} fullWidth maxWidth="xs">
       <Box
         component="form"
         onSubmit={(event) => {
           event.preventDefault();
+
           if (!name) {
             setInvalid(true);
+
             return;
           }
+
           handleSubmit(name);
         }}
       >

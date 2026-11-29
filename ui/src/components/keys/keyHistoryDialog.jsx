@@ -30,50 +30,75 @@ export default function KeyHistoryDialog({ open, onClose, etcdKey, revision }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [limited, setLimited] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
+
     const controller = new AbortController();
+
     setLoading(true);
     setError('');
+
     service
       .GetKeyHistory(
         { key: etcdKey, revision, limit: 10, ...(before ? { beforeRevision: before } : {}) },
         controller.signal,
       )
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
+
         if (
           !data ||
           data.key !== etcdKey ||
           data.revision !== revision ||
           !Array.isArray(data.items) ||
           data.items.length > 20 ||
-          data.items.some(
-            (item) =>
+          data.items.some((item) => {
+            return (
               typeof item.value !== 'string' ||
               !['utf8', 'base64'].includes(item.valueEncoding) ||
-              !/^[1-9]\d*$/.test(item.modRevision),
-          ) ||
+              !/^[1-9]\d*$/.test(item.modRevision)
+            );
+          }) ||
           (data.hasMore &&
             (!/^[1-9]\d*$/.test(data.nextBeforeRevision) || data.nextBeforeRevision === before))
-        )
+        ) {
           throw new Error('Invalid history response. Reload history to retry.');
+        }
+
         const combined = before ? [...loaded.current] : [];
-        const seen = new Set(combined.map((item) => item.modRevision));
+        const seen = new Set(
+          combined.map((item) => {
+            return item.modRevision;
+          }),
+        );
         const encoder = new TextEncoder();
-        let bytes = combined.reduce((count, item) => count + encoder.encode(item.value).length, 0);
+        let bytes = combined.reduce((count, item) => {
+          return count + encoder.encode(item.value).length;
+        }, 0);
         let capped = false;
+
         for (const item of data.items) {
-          if (seen.has(item.modRevision)) continue;
+          if (seen.has(item.modRevision)) {
+            continue;
+          }
+
           const size = encoder.encode(item.value).length;
+
           if (combined.length >= 100 || bytes + size > 8 * 1024 * 1024) {
             capped = true;
             break;
           }
+
           combined.push(item);
           seen.add(item.modRevision);
           bytes += size;
         }
+
         capped ||= combined.length >= 100 && data.hasMore;
         loaded.current = combined;
         setItems(combined);
@@ -81,7 +106,7 @@ export default function KeyHistoryDialog({ open, onClose, etcdKey, revision }) {
         setPage({ ...data, hasMore: data.hasMore && !capped });
       })
       .catch((failure) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setError(
             failure.response?.data?.code === 'compacted_revision'
               ? 'This history snapshot has been compacted by etcd and can no longer be read.'
@@ -89,13 +114,21 @@ export default function KeyHistoryDialog({ open, onClose, etcdKey, revision }) {
                   failure.message ??
                   'Could not read key history.'),
           );
+        }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [open, service, etcdKey, revision, before, attempt]);
+
   const value = items[selected];
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth aria-labelledby={titleID}>
       <DialogTitle id={titleID}>Key history</DialogTitle>
@@ -110,7 +143,14 @@ export default function KeyHistoryDialog({ open, onClose, etcdKey, revision }) {
           <Alert
             severity="error"
             action={
-              <Button disabled={loading} onClick={() => setAttempt((current) => current + 1)}>
+              <Button
+                disabled={loading}
+                onClick={() => {
+                  return setAttempt((current) => {
+                    return current + 1;
+                  });
+                }}
+              >
                 Retry history
               </Button>
             }
@@ -142,21 +182,23 @@ export default function KeyHistoryDialog({ open, onClose, etcdKey, revision }) {
               aria-label="Previous key revisions"
               sx={{ width: { md: 250 }, flexShrink: 0, maxHeight: 420, overflow: 'auto' }}
             >
-              {items.map((item, index) => (
-                <ListItemButton
-                  key={item.modRevision}
-                  selected={selected === index}
-                  onClick={() => {
-                    setSelected(index);
-                    setNotice('');
-                  }}
-                >
-                  <ListItemText
-                    primary={`Revision ${item.modRevision}`}
-                    secondary={`Version ${item.version} · Lease ${item.lease === '0' ? 'None' : item.lease}`}
-                  />
-                </ListItemButton>
-              ))}
+              {items.map((item, index) => {
+                return (
+                  <ListItemButton
+                    key={item.modRevision}
+                    selected={selected === index}
+                    onClick={() => {
+                      setSelected(index);
+                      setNotice('');
+                    }}
+                  >
+                    <ListItemText
+                      primary={`Revision ${item.modRevision}`}
+                      secondary={`Version ${item.version} · Lease ${item.lease === '0' ? 'None' : item.lease}`}
+                    />
+                  </ListItemButton>
+                );
+              })}
             </List>
             {value && (
               <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -192,6 +234,7 @@ export default function KeyHistoryDialog({ open, onClose, etcdKey, revision }) {
                   onClick={async () => {
                     try {
                       await copyText(value.value);
+
                       setNotice(
                         'Historical value copied. It may contain secrets; keep it private.',
                       );
@@ -218,7 +261,9 @@ export default function KeyHistoryDialog({ open, onClose, etcdKey, revision }) {
         {page?.hasMore && (
           <Button
             disabled={loading || Boolean(error)}
-            onClick={() => setBefore(page.nextBeforeRevision)}
+            onClick={() => {
+              return setBefore(page.nextBeforeRevision);
+            }}
           >
             Load older revisions
           </Button>

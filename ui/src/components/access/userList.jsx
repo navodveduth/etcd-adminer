@@ -29,32 +29,51 @@ export default function UserList() {
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [query, setQuery] = useState('');
+
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      return;
+    }
+
     const controller = new AbortController();
+
     setLoading(true);
+
     Promise.all([service.GetUsers(controller.signal), service.GetRoles(controller.signal)])
       .then(([users, roles]) => {
         if (!controller.signal.aborted) {
           setUsers(users);
           setRoles(roles);
           setError('');
-          setSelected((current) => (users.includes(current) ? current : ''));
+
+          setSelected((current) => {
+            return users.includes(current) ? current : '';
+          });
         }
       })
       .catch((error) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setError(
             error.response?.data?.message ??
               'Could not refresh users and roles. Check administrator access.',
           );
+        }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, active, version]);
-  const filtered = users.filter((name) => name.toLowerCase().includes(query.toLowerCase()));
+
+  const filtered = users.filter((name) => {
+    return name.toLowerCase().includes(query.toLowerCase());
+  });
+
   return (
     <>
       <PageHeader
@@ -65,7 +84,11 @@ export default function UserList() {
             <Button
               variant="outlined"
               disabled={loading || busy}
-              onClick={() => setVersion((value) => value + 1)}
+              onClick={() => {
+                return setVersion((value) => {
+                  return value + 1;
+                });
+              }}
             >
               Refresh users
             </Button>
@@ -82,7 +105,14 @@ export default function UserList() {
         }
       />
       {readOnly && <ReadOnlyNotice />}
-      <ErrorState message={error} onRetry={() => setVersion((value) => value + 1)} />
+      <ErrorState
+        message={error}
+        onRetry={() => {
+          return setVersion((value) => {
+            return value + 1;
+          });
+        }}
+      />
       <Box
         sx={{
           display: 'grid',
@@ -100,7 +130,9 @@ export default function UserList() {
             <TextField
               label="Search users"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                return setQuery(event.target.value);
+              }}
             />
             {loading ? (
               <LoadingState label="Loading users" />
@@ -120,14 +152,29 @@ export default function UserList() {
                     ? 'Try another username or clear the search.'
                     : 'Refresh the directory or create a least-privilege account.'
                 }
-                action={query && <Button onClick={() => setQuery('')}>Clear search</Button>}
+                action={
+                  query && (
+                    <Button
+                      onClick={() => {
+                        return setQuery('');
+                      }}
+                    >
+                      Clear search
+                    </Button>
+                  )
+                }
               />
             )}
           </Stack>
         </Section>
         {selected ? (
           <Box sx={{ minWidth: 0 }}>
-            <Button sx={{ mb: 2, display: { lg: 'none' } }} onClick={() => setSelected('')}>
+            <Button
+              sx={{ mb: 2, display: { lg: 'none' } }}
+              onClick={() => {
+                return setSelected('');
+              }}
+            >
               Back to user directory
             </Button>
             <UserInfo key={selected} allRoles={roles} userName={selected} />
@@ -147,20 +194,34 @@ export default function UserList() {
         title={`Delete user ${removing}?`}
         content="This removes their login and role assignments, not their etcd keys. Protected accounts must be managed externally. This cannot be undone."
         confirmLabel="Delete user"
-        onCancel={() => setRemoving('')}
+        onCancel={() => {
+          return setRemoving('');
+        }}
         onConfirm={async () => {
-          if (readOnly || busy) return;
+          if (readOnly || busy) {
+            return;
+          }
+
           setBusy(true);
+
           try {
             await service.DeleteUser(removing);
-            if (selected === removing) setSelected('');
+
+            if (selected === removing) {
+              setSelected('');
+            }
+
             setRemoving('');
-            setVersion((value) => value + 1);
+
+            setVersion((value) => {
+              return value + 1;
+            });
           } catch (error) {
             setError(
               error.response?.data?.message ??
                 'Deletion could not be confirmed. Refresh before retrying.',
             );
+
             setRemoving('');
           } finally {
             setBusy(false);

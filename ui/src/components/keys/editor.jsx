@@ -16,7 +16,9 @@ import { copyText } from '../../data/clipboard';
 import KeyHistoryDialog from './keyHistoryDialog';
 import { Link } from 'react-router-dom';
 
-const MonacoEditor = lazy(() => import('./monacoEditor'));
+const MonacoEditor = lazy(() => {
+  return import('./monacoEditor');
+});
 
 export default function EditorComponent({
   etcdKey,
@@ -57,28 +59,44 @@ export default function EditorComponent({
   const [discardAction, setDiscardAction] = useState('');
   const [copyNotice, setCopyNotice] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+
   useEffect(() => {
-    if (!active) setHistoryOpen(false);
+    if (!active) {
+      setHistoryOpen(false);
+    }
   }, [active]);
 
   useEffect(() => {
-    if (!capabilities || !etcdKey) return;
+    if (!capabilities || !etcdKey) {
+      return;
+    }
+
     const controller = new AbortController();
+
     setKeyWritable(false);
+
     service
       .GetCapabilities(controller.signal, etcdKey)
       .then((value) => {
-        if (!controller.signal.aborted) setKeyWritable(value.write === true);
+        if (!controller.signal.aborted) {
+          setKeyWritable(value.write === true);
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setKeyWritable(false);
+        if (!controller.signal.aborted) {
+          setKeyWritable(false);
+        }
       });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, etcdKey, capabilities]);
 
   useEffect(() => {
     const current = ++generation.current;
     const controller = new AbortController();
+
     setRecord(null);
     setValue('');
     setMessage(null);
@@ -87,16 +105,21 @@ export default function EditorComponent({
     setLeaseMode('preserve');
     setLease('');
     onDirtyChange?.(false);
+
     if (!etcdKey) {
       setStatus('idle');
     } else if (isNewKey) {
       setStatus('ready');
     } else {
       setStatus('loading');
+
       service
         .FetchKey(etcdKey, controller.signal)
         .then((data) => {
-          if (controller.signal.aborted || generation.current !== current) return;
+          if (controller.signal.aborted || generation.current !== current) {
+            return;
+          }
+
           if (
             !data ||
             data.key !== etcdKey ||
@@ -106,19 +129,25 @@ export default function EditorComponent({
           ) {
             throw new Error('Invalid exact-key response');
           }
+
           setRecord(data);
           setValue(data.value);
           setStatus('ready');
         })
         .catch(() => {
-          if (controller.signal.aborted || generation.current !== current) return;
+          if (controller.signal.aborted || generation.current !== current) {
+            return;
+          }
+
           setStatus('error');
+
           setMessage({
             severity: 'error',
             text: 'Could not load this key. Reload before editing.',
           });
         });
     }
+
     return () => {
       controller.abort();
       generation.current++;
@@ -126,17 +155,25 @@ export default function EditorComponent({
   }, [etcdKey, isNewKey, reload, service, onDirtyChange]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty) {
+      return;
+    }
+
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = '';
     };
+
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+
+    return () => {
+      return window.removeEventListener('beforeunload', warn);
+    };
   }, [dirty]);
 
   const changeValue = (next) => {
     const text = next ?? '';
+
     setValue(text);
     onDirtyChange?.(text !== original || leaseMode !== 'preserve');
   };
@@ -144,32 +181,52 @@ export default function EditorComponent({
   const reloadKey = () => {
     if (dirty) {
       setDiscardAction('reload');
+
       return;
     }
-    setReload((version) => version + 1);
+
+    setReload((version) => {
+      return version + 1;
+    });
   };
 
   const save = async () => {
-    if (!canSave) return;
+    if (!canSave) {
+      return;
+    }
+
     const current = generation.current;
+
     setSaving(true);
     setMessage(null);
+
     try {
-      if (leaseMode === 'preserve')
+      if (leaseMode === 'preserve') {
         await service.PutKey(etcdKey, value, String(record?.modRevision ?? '0'));
-      else
+      } else {
         await service.PutKey(
           etcdKey,
           value,
           String(record?.modRevision ?? '0'),
           leaseMode === 'detach' ? '0' : lease,
         );
-      if (generation.current !== current) return;
+      }
+
+      if (generation.current !== current) {
+        return;
+      }
+
       onDirtyChange?.(false);
       onSaved?.(etcdKey);
-      setReload((version) => version + 1);
+
+      setReload((version) => {
+        return version + 1;
+      });
     } catch (error) {
-      if (generation.current !== current) return;
+      if (generation.current !== current) {
+        return;
+      }
+
       setMessage({
         severity: 'error',
         text:
@@ -178,7 +235,9 @@ export default function EditorComponent({
             : `${error.response?.data?.message ?? 'Could not save this key.'} Your draft is preserved.`,
       });
     } finally {
-      if (generation.current === current) setSaving(false);
+      if (generation.current === current) {
+        setSaving(false);
+      }
     }
   };
 
@@ -248,7 +307,9 @@ export default function EditorComponent({
         <Button
           size="small"
           disabled={!record || isNewKey || status !== 'ready' || saving}
-          onClick={() => setHistoryOpen(true)}
+          onClick={() => {
+            return setHistoryOpen(true);
+          }}
         >
           History
         </Button>
@@ -313,7 +374,9 @@ export default function EditorComponent({
                 size="small"
                 label="Lease ID"
                 value={lease}
-                onChange={(event) => setLease(event.target.value)}
+                onChange={(event) => {
+                  return setLease(event.target.value);
+                }}
                 disabled={readOnly || saving}
                 helperText="The key will be deleted when this lease expires."
               />
@@ -337,7 +400,9 @@ export default function EditorComponent({
           <Select
             size="small"
             value={language}
-            onChange={(event) => setLanguage(event.target.value)}
+            onChange={(event) => {
+              return setLanguage(event.target.value);
+            }}
             inputProps={{ 'aria-label': 'Value language' }}
           >
             <MenuItem value="yaml">YAML</MenuItem>
@@ -415,7 +480,9 @@ export default function EditorComponent({
         <KeyHistoryDialog
           key={`${etcdKey}:${record.modRevision}`}
           open
-          onClose={() => setHistoryOpen(false)}
+          onClose={() => {
+            return setHistoryOpen(false);
+          }}
           etcdKey={etcdKey}
           revision={record.modRevision}
         />
@@ -425,13 +492,21 @@ export default function EditorComponent({
         title="Discard this draft?"
         content="Unsaved value and expiration changes will be lost. Copy any text you want to keep before continuing."
         confirmLabel={discardAction === 'reload' ? 'Discard & reload' : 'Discard draft'}
-        onCancel={() => setDiscardAction('')}
+        onCancel={() => {
+          return setDiscardAction('');
+        }}
         onConfirm={() => {
           setValue(original);
           setLeaseMode('preserve');
           setLease('');
           onDirtyChange?.(false);
-          if (discardAction === 'reload') setReload((version) => version + 1);
+
+          if (discardAction === 'reload') {
+            setReload((version) => {
+              return version + 1;
+            });
+          }
+
           setDiscardAction('');
         }}
       />

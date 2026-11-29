@@ -26,7 +26,9 @@ func TestSameOriginMutations(t *testing.T) {
 			r := httptest.NewRequest(tc.method, "http://app.local/api/users", nil)
 			r.Header.Set("Origin", tc.origin)
 			w := httptest.NewRecorder()
-			SameOrigin(tc.publicOrigin)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })).ServeHTTP(w, r)
+			SameOrigin(tc.publicOrigin)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(204)
+			})).ServeHTTP(w, r)
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d", w.Code, tc.want)
 			}

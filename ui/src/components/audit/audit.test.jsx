@@ -23,34 +23,45 @@ it('loads exact-key audit records and paginates without losing filters', async (
       .fn()
       .mockResolvedValue({ enabled: true, items: [], hasMore: true, nextBeforeId: '42' }),
   };
+
   mount(service);
-  await waitFor(() =>
-    expect(service.GetAudit).toHaveBeenCalledWith(
+
+  await waitFor(() => {
+    return expect(service.GetAudit).toHaveBeenCalledWith(
       { key: '/app/a', limit: 50 },
       expect.any(AbortSignal),
-    ),
-  );
+    );
+  });
+
   const older = await screen.findByRole('button', { name: 'Older audit records' });
-  await waitFor(() => expect(older).toBeEnabled());
+
+  await waitFor(() => {
+    return expect(older).toBeEnabled();
+  });
+
   service.GetAudit.mockResolvedValue({ enabled: true, items: [], hasMore: false });
   await userEvent.click(older);
-  await waitFor(() =>
-    expect(service.GetAudit).toHaveBeenLastCalledWith(
+
+  await waitFor(() => {
+    return expect(service.GetAudit).toHaveBeenLastCalledWith(
       { key: '/app/a', limit: 50, beforeId: '42' },
       expect.any(AbortSignal),
-    ),
-  );
+    );
+  });
+
   expect(await screen.findByText('No audit records match these filters.')).toBeInTheDocument();
 });
 
 it('makes no audit requests from an inactive workspace', () => {
   const service = { GetAudit: vi.fn() };
+
   mount(service, false);
   expect(service.GetAudit).not.toHaveBeenCalled();
 });
 
 it('explains denied root-role access', async () => {
   mount({ GetAudit: vi.fn().mockRejectedValue({ response: { status: 403 } }) });
+
   expect(
     await screen.findByText('Audit access requires the etcd root role for this backend.'),
   ).toBeInTheDocument();

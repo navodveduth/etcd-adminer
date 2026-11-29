@@ -28,12 +28,13 @@ import {
   Section,
 } from '../shared/page';
 
-const scopeDescription = (scope, key, end) =>
-  scope === 'prefix'
+const scopeDescription = (scope, key, end) => {
+  return scope === 'prefix'
     ? `every key starting with ${JSON.stringify(key)}`
     : scope === 'range'
       ? `keys from ${JSON.stringify(key)} up to (excluding) ${JSON.stringify(end)}`
       : `only the exact key ${JSON.stringify(key)}`;
+};
 
 export default function Roles() {
   const [params] = useSearchParams();
@@ -59,59 +60,87 @@ export default function Roles() {
 
   useEffect(() => {
     const controller = new AbortController();
+
     setLoading(true);
+
     service
       .ListRoles(controller.signal)
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
+
         setRoles(data.roles ?? []);
-        setSelected((current) =>
-          data.roles?.includes(current) ? current : (data.roles?.[0] ?? ''),
-        );
+
+        setSelected((current) => {
+          return data.roles?.includes(current) ? current : (data.roles?.[0] ?? '');
+        });
       })
       .catch((error) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setError(
             error.response?.data?.message ??
               'Could not load roles. This screen requires an etcd administrator.',
           );
+        }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, version]);
 
   useEffect(() => {
     const controller = new AbortController();
+
     setDetail(null);
     setDeleting(false);
     setRemoving(null);
     setConfirmation('');
-    if (selected)
+
+    if (selected) {
       service
         .GetRole(selected, controller.signal)
         .then((data) => {
-          if (!controller.signal.aborted) setDetail(data);
+          if (!controller.signal.aborted) {
+            setDetail(data);
+          }
         })
         .catch((error) => {
-          if (!controller.signal.aborted)
+          if (!controller.signal.aborted) {
             setError(
               error.response?.data?.message ?? 'Could not load this role. Refresh the inventory.',
             );
+          }
         });
-    return () => controller.abort();
+    }
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, selected, version]);
 
   const mutate = async (operation, message) => {
-    if (readOnly || busy) return;
+    if (readOnly || busy) {
+      return;
+    }
+
     setBusy(true);
     setError('');
     setNotice('');
+
     try {
       await operation();
       setNotice(message);
-      setVersion((value) => value + 1);
+
+      setVersion((value) => {
+        return value + 1;
+      });
     } catch (error) {
       setError(
         error.response?.data?.message ??
@@ -133,7 +162,10 @@ export default function Roles() {
         message={error}
         onRetry={() => {
           setError('');
-          setVersion((value) => value + 1);
+
+          setVersion((value) => {
+            return value + 1;
+          });
         }}
       />
       {notice && (
@@ -147,12 +179,14 @@ export default function Roles() {
         component="form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (name.trim())
+
+          if (name.trim()) {
             mutate(async () => {
               await service.CreateRole(name.trim());
               setSelected(name.trim());
               setName('');
             }, 'Role created. Grant permissions, then assign it to a user.');
+          }
         }}
       >
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -160,7 +194,9 @@ export default function Roles() {
             size="small"
             label="New role name"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              return setName(event.target.value);
+            }}
             disabled={readOnly || busy}
             helperText="Creating a role does not assign it to anyone."
           />
@@ -195,14 +231,23 @@ export default function Roles() {
             }}
             disabled={busy || !roles.length}
             sx={{ minWidth: 0, width: { xs: '100%', sm: 260 } }}
-            renderInput={(params) => (
-              <TextField {...params} label="Role" helperText="Search the loaded role inventory." />
-            )}
+            renderInput={(params) => {
+              return (
+                <TextField
+                  {...params}
+                  label="Role"
+                  helperText="Search the loaded role inventory."
+                />
+              );
+            }}
           />
           <Button
             onClick={() => {
               setError('');
-              setVersion((value) => value + 1);
+
+              setVersion((value) => {
+                return value + 1;
+              });
             }}
             disabled={busy}
           >
@@ -244,32 +289,36 @@ export default function Roles() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {detail.permissions.map((rule) => (
-                    <TableRow key={`${rule.keyBase64}:${rule.rangeEndBase64}`}>
-                      <TableCell>{rule.access}</TableCell>
-                      <TableCell>{rule.scope}</TableCell>
-                      <TableCell>
-                        <code>{rule.key}</code>
-                        {rule.keyEncoding === 'base64' ? ' (base64)' : ''}
-                      </TableCell>
-                      <TableCell>
-                        <code>
-                          {rule.rangeEnd === '\u0000'
-                            ? 'End of keyspace'
-                            : rule.rangeEnd || 'Exact key'}
-                        </code>
-                        {rule.rangeEndEncoding === 'base64' ? ' (base64)' : ''}
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          disabled={readOnly || busy || protectedRole}
-                          onClick={() => setRemoving(rule)}
-                        >
-                          Remove
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {detail.permissions.map((rule) => {
+                    return (
+                      <TableRow key={`${rule.keyBase64}:${rule.rangeEndBase64}`}>
+                        <TableCell>{rule.access}</TableCell>
+                        <TableCell>{rule.scope}</TableCell>
+                        <TableCell>
+                          <code>{rule.key}</code>
+                          {rule.keyEncoding === 'base64' ? ' (base64)' : ''}
+                        </TableCell>
+                        <TableCell>
+                          <code>
+                            {rule.rangeEnd === '\u0000'
+                              ? 'End of keyspace'
+                              : rule.rangeEnd || 'Exact key'}
+                          </code>
+                          {rule.rangeEndEncoding === 'base64' ? ' (base64)' : ''}
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            disabled={readOnly || busy || protectedRole}
+                            onClick={() => {
+                              return setRemoving(rule);
+                            }}
+                          >
+                            Remove
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                   {!detail.permissions.length && (
                     <TableRow>
                       <TableCell colSpan={5}>
@@ -289,18 +338,18 @@ export default function Roles() {
                 sx={{ mt: 3 }}
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (key && (scope !== 'range' || end))
-                    mutate(
-                      () =>
-                        service.GrantPermission({
-                          name: selected,
-                          access,
-                          scope,
-                          key,
-                          rangeEnd: scope === 'range' ? end : '',
-                        }),
-                      'Permission saved. A matching start/end replaces its previous access type.',
-                    );
+
+                  if (key && (scope !== 'range' || end)) {
+                    mutate(() => {
+                      return service.GrantPermission({
+                        name: selected,
+                        access,
+                        scope,
+                        key,
+                        rangeEnd: scope === 'range' ? end : '',
+                      });
+                    }, 'Permission saved. A matching start/end replaces its previous access type.');
+                  }
                 }}
               >
                 <Typography variant="h6" component="h2">
@@ -311,7 +360,9 @@ export default function Roles() {
                     select
                     label="Access"
                     value={access}
-                    onChange={(event) => setAccess(event.target.value)}
+                    onChange={(event) => {
+                      return setAccess(event.target.value);
+                    }}
                     disabled={readOnly || busy}
                     sx={{ minWidth: 160 }}
                   >
@@ -323,7 +374,9 @@ export default function Roles() {
                     select
                     label="Scope"
                     value={scope}
-                    onChange={(event) => setScope(event.target.value)}
+                    onChange={(event) => {
+                      return setScope(event.target.value);
+                    }}
                     disabled={readOnly || busy}
                     sx={{ minWidth: 180 }}
                   >
@@ -334,7 +387,9 @@ export default function Roles() {
                   <TextField
                     label="Key / prefix / range start"
                     value={key}
-                    onChange={(event) => setKey(event.target.value)}
+                    onChange={(event) => {
+                      return setKey(event.target.value);
+                    }}
                     disabled={readOnly || busy}
                     fullWidth
                   />
@@ -343,7 +398,9 @@ export default function Roles() {
                   <TextField
                     label="Exclusive range end"
                     value={end}
-                    onChange={(event) => setEnd(event.target.value)}
+                    onChange={(event) => {
+                      return setEnd(event.target.value);
+                    }}
                     disabled={readOnly || busy}
                   />
                 )}
@@ -365,7 +422,9 @@ export default function Roles() {
       <Dialog
         open={deleting}
         onClose={() => {
-          if (!busy) setDeleting(false);
+          if (!busy) {
+            setDeleting(false);
+          }
         }}
         aria-labelledby="delete-role-title"
         fullWidth
@@ -380,25 +439,33 @@ export default function Roles() {
           <TextField
             label="Type the role name to confirm"
             value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
+            onChange={(event) => {
+              return setConfirmation(event.target.value);
+            }}
             fullWidth
             sx={{ mt: 2 }}
           />
         </DialogContent>
         <DialogActions>
-          <Button autoFocus onClick={() => setDeleting(false)} disabled={busy}>
+          <Button
+            autoFocus
+            onClick={() => {
+              return setDeleting(false);
+            }}
+            disabled={busy}
+          >
             Keep role
           </Button>
           <Button
             color="error"
             disabled={readOnly || busy || confirmation !== selected || protectedRole}
-            onClick={() =>
-              mutate(async () => {
+            onClick={() => {
+              return mutate(async () => {
                 await service.DeleteRole(selected);
                 setSelected('');
                 setDeleting(false);
-              }, 'Role deleted. User assignments were removed.')
-            }
+              }, 'Role deleted. User assignments were removed.');
+            }}
           >
             Delete role
           </Button>
@@ -407,7 +474,9 @@ export default function Roles() {
       <Dialog
         open={Boolean(removing)}
         onClose={() => {
-          if (!busy) setRemoving(null);
+          if (!busy) {
+            setRemoving(null);
+          }
         }}
         aria-labelledby="remove-permission-title"
         fullWidth
@@ -419,18 +488,24 @@ export default function Roles() {
           roles may still grant access.
         </DialogContent>
         <DialogActions>
-          <Button autoFocus disabled={busy} onClick={() => setRemoving(null)}>
+          <Button
+            autoFocus
+            disabled={busy}
+            onClick={() => {
+              return setRemoving(null);
+            }}
+          >
             Keep permission
           </Button>
           <Button
             color="error"
             disabled={readOnly || busy}
-            onClick={() =>
-              mutate(async () => {
+            onClick={() => {
+              return mutate(async () => {
                 await service.RevokePermission(selected, removing);
                 setRemoving(null);
-              }, 'Permission removed.')
-            }
+              }, 'Permission removed.');
+            }}
           >
             Remove permission
           </Button>

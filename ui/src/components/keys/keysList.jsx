@@ -26,17 +26,21 @@ export default function KeysList({
   const readOnly = useReadOnly();
   const [filter, setFilter] = useState('');
   const [deleting, setDeleting] = useState(null);
-  const filtered = useMemo(
-    () => items.filter((item) => item.key.toLowerCase().includes(filter.toLowerCase())),
-    [items, filter],
-  );
+  const filtered = useMemo(() => {
+    return items.filter((item) => {
+      return item.key.toLowerCase().includes(filter.toLowerCase());
+    });
+  }, [items, filter]);
+
   return (
     <>
       <TextField
         size="small"
         label="Filter this page"
         value={filter}
-        onChange={(event) => setFilter(event.target.value)}
+        onChange={(event) => {
+          return setFilter(event.target.value);
+        }}
         fullWidth
         sx={{ my: 1 }}
       />
@@ -61,55 +65,63 @@ export default function KeysList({
               </TableRow>
             </TableHead>
             <TableBody>
-              {filtered.map((item) => (
-                <TableRow
-                  selected={activeKey === item.key}
-                  key={`${item.isVirtual ? 'draft:' : 'key:'}${item.key}`}
-                >
-                  {onSelect && (
+              {filtered.map((item) => {
+                return (
+                  <TableRow
+                    selected={activeKey === item.key}
+                    key={`${item.isVirtual ? 'draft:' : 'key:'}${item.key}`}
+                  >
+                    {onSelect && (
+                      <TableCell>
+                        <Checkbox
+                          checked={selected.includes(item.key)}
+                          disabled={
+                            readOnly ||
+                            item.isVirtual ||
+                            (!selected.includes(item.key) && selected.length >= 50)
+                          }
+                          onChange={() => {
+                            return onSelect(item.key);
+                          }}
+                          slotProps={{ input: { 'aria-label': `Select ${item.key}` } }}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
-                      <Checkbox
-                        checked={selected.includes(item.key)}
-                        disabled={
-                          readOnly ||
-                          item.isVirtual ||
-                          (!selected.includes(item.key) && selected.length >= 50)
-                        }
-                        onChange={() => onSelect(item.key)}
-                        slotProps={{ input: { 'aria-label': `Select ${item.key}` } }}
-                      />
+                      <Button
+                        color="inherit"
+                        sx={{
+                          fontFamily: 'monospace',
+                          textAlign: 'left',
+                          justifyContent: 'flex-start',
+                          overflowWrap: 'anywhere',
+                          whiteSpace: 'normal',
+                          minWidth: 0,
+                          maxWidth: '100%',
+                        }}
+                        onClick={() => {
+                          return onKeyClick(item.key);
+                        }}
+                        aria-current={activeKey === item.key ? 'true' : undefined}
+                      >
+                        {item.key}
+                        {item.isVirtual ? ' (unsaved)' : ''}
+                      </Button>
                     </TableCell>
-                  )}
-                  <TableCell>
-                    <Button
-                      color="inherit"
-                      sx={{
-                        fontFamily: 'monospace',
-                        textAlign: 'left',
-                        justifyContent: 'flex-start',
-                        overflowWrap: 'anywhere',
-                        whiteSpace: 'normal',
-                        minWidth: 0,
-                        maxWidth: '100%',
-                      }}
-                      onClick={() => onKeyClick(item.key)}
-                      aria-current={activeKey === item.key ? 'true' : undefined}
-                    >
-                      {item.key}
-                      {item.isVirtual ? ' (unsaved)' : ''}
-                    </Button>
-                  </TableCell>
-                  <TableCell>
-                    <IconButton
-                      aria-label={`Delete ${item.key}`}
-                      disabled={readOnly}
-                      onClick={() => setDeleting(item)}
-                    >
-                      <DeleteIcon />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))}
+                    <TableCell>
+                      <IconButton
+                        aria-label={`Delete ${item.key}`}
+                        disabled={readOnly}
+                        onClick={() => {
+                          return setDeleting(item);
+                        }}
+                      >
+                        <DeleteIcon />
+                      </IconButton>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
               {!filtered.length && (
                 <TableRow>
                   <TableCell colSpan={onSelect ? 3 : 2}>No keys on this page match.</TableCell>
@@ -123,7 +135,9 @@ export default function KeysList({
         open={Boolean(deleting)}
         title="Delete key?"
         content={`Delete ${deleting?.key ?? ''}?`}
-        onCancel={() => setDeleting(null)}
+        onCancel={() => {
+          return setDeleting(null);
+        }}
         onConfirm={() => {
           deleteKey({ abspath: deleting.key, type: 'file', isVirtual: deleting.isVirtual });
           setDeleting(null);

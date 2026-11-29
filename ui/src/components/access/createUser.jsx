@@ -34,6 +34,7 @@ export default function CreateUser() {
   const [message, setMessage] = useState(null);
   const [version, setVersion] = useState(0);
   const passwordBytes = new TextEncoder().encode(password).length;
+
   useEffect(() => {
     if (!active) {
       setPassword('');
@@ -41,24 +42,37 @@ export default function CreateUser() {
       setVisible(false);
     }
   }, [active]);
+
   useEffect(() => {
     const controller = new AbortController();
+
     service
       .GetRoles(controller.signal)
       .then((roles) => {
-        if (!controller.signal.aborted) setAvailable(roles.filter((role) => role !== 'root'));
+        if (!controller.signal.aborted) {
+          setAvailable(
+            roles.filter((role) => {
+              return role !== 'root';
+            }),
+          );
+        }
       })
       .catch((error) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setMessage({
             severity: 'error',
             text:
               error.response?.data?.message ??
               'Could not load roles. Check administrator permissions and retry.',
           });
+        }
       });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, version]);
+
   return (
     <Box sx={{ maxWidth: 800, mx: 'auto' }}>
       <PageHeader
@@ -80,18 +94,29 @@ export default function CreateUser() {
           noValidate
           onSubmit={async (event) => {
             event.preventDefault();
-            if (readOnly || busy) return;
+
+            if (readOnly || busy) {
+              return;
+            }
+
             setAttempted(true);
             setMessage(null);
-            if (!name || !password || passwordBytes > 72 || password !== confirmation) return;
+
+            if (!name || !password || passwordBytes > 72 || password !== confirmation) {
+              return;
+            }
+
             setBusy(true);
+
             try {
               const created = await service.CreateUser(name, password, roles);
+
               if (created) {
                 setMessage({
                   severity: 'success',
                   text: `User ${name} created. Review the user directory to verify assigned access.`,
                 });
+
                 setName('');
                 setPassword('');
                 setConfirmation('');
@@ -117,7 +142,14 @@ export default function CreateUser() {
                 severity={message.severity}
                 action={
                   message.severity === 'error' && (
-                    <Button color="inherit" onClick={() => setVersion((value) => value + 1)}>
+                    <Button
+                      color="inherit"
+                      onClick={() => {
+                        return setVersion((value) => {
+                          return value + 1;
+                        });
+                      }}
+                    >
                       Reload roles
                     </Button>
                   )
@@ -130,7 +162,9 @@ export default function CreateUser() {
               autoFocus
               label="User Name"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                return setName(event.target.value);
+              }}
               required
               disabled={readOnly || busy}
               error={attempted && !name}
@@ -144,7 +178,9 @@ export default function CreateUser() {
             <TextField
               label="Password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                return setPassword(event.target.value);
+              }}
               type={visible ? 'text' : 'password'}
               autoComplete="new-password"
               required
@@ -157,7 +193,11 @@ export default function CreateUser() {
                     <InputAdornment position="end">
                       <IconButton
                         aria-label={visible ? 'Hide password' : 'Show password'}
-                        onClick={() => setVisible((value) => !value)}
+                        onClick={() => {
+                          return setVisible((value) => {
+                            return !value;
+                          });
+                        }}
                       >
                         {visible ? <VisibilityOff /> : <Visibility />}
                       </IconButton>
@@ -169,7 +209,9 @@ export default function CreateUser() {
             <TextField
               label="Confirm password"
               value={confirmation}
-              onChange={(event) => setConfirmation(event.target.value)}
+              onChange={(event) => {
+                return setConfirmation(event.target.value);
+              }}
               type={visible ? 'text' : 'password'}
               autoComplete="new-password"
               required
@@ -185,25 +227,32 @@ export default function CreateUser() {
               select
               label="Roles"
               value={roles}
-              onChange={(event) =>
-                setRoles(
+              onChange={(event) => {
+                return setRoles(
                   typeof event.target.value === 'string'
                     ? event.target.value.split(',')
                     : event.target.value,
-                )
-              }
+                );
+              }}
               disabled={readOnly || busy}
               slotProps={{
-                select: { multiple: true, renderValue: (selected) => selected.join(', ') },
+                select: {
+                  multiple: true,
+                  renderValue: (selected) => {
+                    return selected.join(', ');
+                  },
+                },
               }}
               helperText="Optional. No roles means no key access; root is intentionally excluded here."
             >
-              {available.map((role) => (
-                <MenuItem key={role} value={role}>
-                  <Checkbox checked={roles.includes(role)} />
-                  <ListItemText primary={role} />
-                </MenuItem>
-              ))}
+              {available.map((role) => {
+                return (
+                  <MenuItem key={role} value={role}>
+                    <Checkbox checked={roles.includes(role)} />
+                    <ListItemText primary={role} />
+                  </MenuItem>
+                );
+              })}
             </TextField>
             {!available.length && (
               <Typography variant="body2" color="text.secondary">

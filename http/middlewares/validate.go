@@ -31,7 +31,9 @@ func (w *sessionResponse) Flush() {
 		f.Flush()
 	}
 }
-func (w *sessionResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *sessionResponse) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
 
 var ErrCredentialsNotProvided = errors.New("credentials are not provided")
 var ErrEndpointsNotProvided = errors.New("endpoints are not provided")
@@ -103,7 +105,9 @@ func (rvm *requestValidateMiddleware) ValidateRequest(next http.HandlerFunc) htt
 		// Attach request metadata to the Http request. So handlers can take it from the context
 		modifiedReq := r.WithContext(request.WithMeta(r.Context(), meta))
 		if _, _, basic := r.BasicAuth(); !basic && rvm.sessions != nil {
-			w = &sessionResponse{ResponseWriter: w, revoke: func() { rvm.sessions.Revoke(r, r.Header.Get("X-Connection-ID")) }}
+			w = &sessionResponse{ResponseWriter: w, revoke: func() {
+				rvm.sessions.Revoke(r, r.Header.Get("X-Connection-ID"))
+			}}
 		}
 
 		// Call the next handler

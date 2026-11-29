@@ -31,7 +31,9 @@ func issue(t *testing.T, m *Manager, target string, cookie *http.Cookie, profile
 func TestCookieFlagsSevenDayExpiryAndIsolation(t *testing.T) {
 	m := New("https://admin.example")
 	now := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)
-	m.now = func() time.Time { return now }
+	m.now = func() time.Time {
+		return now
+	}
 	info, cookie := issue(t, m, "https://admin.example/api/auth", nil, "prod", "one", "alice")
 	if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" || cookie.Domain != "" || cookie.Name != "__Host-etcd-adminer" || cookie.MaxAge != 604800 {
 		t.Fatalf("unsafe cookie: %+v", cookie)
@@ -115,7 +117,9 @@ func TestInsecureHTTPRequiresExplicitOptInAndOrigin(t *testing.T) {
 	}
 	m := New(origin, Options{AllowInsecureHTTP: true})
 	now := time.Now()
-	m.now = func() time.Time { return now }
+	m.now = func() time.Time {
+		return now
+	}
 	info, cookie := issue(t, m, origin+"/api/auth", nil, "dev", "one", "alice")
 	if cookie.Name != "etcd-adminer-http" || cookie.Secure || !cookie.HttpOnly || cookie.Domain != "" || cookie.Path != "/" || cookie.MaxAge != 604800 || cookie.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("incorrect opt-in HTTP cookie: %+v", cookie)
@@ -297,7 +301,9 @@ func TestOptOutAndBoundedConnectionCapacity(t *testing.T) {
 func TestConnectionExpiryIsAbsoluteAndIndependent(t *testing.T) {
 	m := New("")
 	now := time.Now()
-	m.now = func() time.Time { return now }
+	m.now = func() time.Time {
+		return now
+	}
 	first, cookie := issue(t, m, "http://localhost/api/auth", nil, "first", "one", "alice")
 	now = now.Add(24 * time.Hour)
 	second, cookie := issue(t, m, "http://localhost/api/auth", cookie, "second", "two", "bob")

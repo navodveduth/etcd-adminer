@@ -11,7 +11,9 @@ import (
 
 func TestHTTPRememberedSessionOptInWiring(t *testing.T) {
 	previous := config.AppConfig
-	t.Cleanup(func() { config.AppConfig = previous })
+	t.Cleanup(func() {
+		config.AppConfig = previous
+	})
 	for _, enabled := range []bool{false, true} {
 		cfg := new(config.Config)
 		cfg.HTTP.PublicOrigin = "http://admin.internal:8080"

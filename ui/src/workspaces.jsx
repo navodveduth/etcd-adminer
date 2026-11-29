@@ -20,16 +20,36 @@ import {
 } from './data/context';
 
 const pages = {
-  '/keys': lazy(() => import('./components/keys/keys')),
-  '/cluster': lazy(() => import('./components/cluster/cluster')),
-  '/metrics': lazy(() => import('./components/cluster/metrics')),
-  '/transfer': lazy(() => import('./components/transfer/transfer')),
-  '/leases': lazy(() => import('./components/leases/leases')),
-  '/watchers': lazy(() => import('./components/watch/watch')),
-  '/users': lazy(() => import('./components/access/userList')),
-  '/users/new': lazy(() => import('./components/access/createUser')),
-  '/roles': lazy(() => import('./components/access/roles')),
-  '/audit': lazy(() => import('./components/audit/audit')),
+  '/keys': lazy(() => {
+    return import('./components/keys/keys');
+  }),
+  '/cluster': lazy(() => {
+    return import('./components/cluster/cluster');
+  }),
+  '/metrics': lazy(() => {
+    return import('./components/cluster/metrics');
+  }),
+  '/transfer': lazy(() => {
+    return import('./components/transfer/transfer');
+  }),
+  '/leases': lazy(() => {
+    return import('./components/leases/leases');
+  }),
+  '/watchers': lazy(() => {
+    return import('./components/watch/watch');
+  }),
+  '/users': lazy(() => {
+    return import('./components/access/userList');
+  }),
+  '/users/new': lazy(() => {
+    return import('./components/access/createUser');
+  }),
+  '/roles': lazy(() => {
+    return import('./components/access/roles');
+  }),
+  '/audit': lazy(() => {
+    return import('./components/audit/audit');
+  }),
 };
 const adminPages = new Set([
   '/cluster',
@@ -45,11 +65,15 @@ function WorkspacePaths({ children }) {
   const location = useLocation();
   const [paths, setPaths] = useState({});
   const path = location.pathname + location.search + location.hash;
+
   useEffect(() => {
-    setPaths((previous) =>
-      previous[location.pathname] === path ? previous : { ...previous, [location.pathname]: path },
-    );
+    setPaths((previous) => {
+      return previous[location.pathname] === path
+        ? previous
+        : { ...previous, [location.pathname]: path };
+    });
   }, [location.pathname, path]);
+
   return (
     <WorkspacePathsContext.Provider value={{ ...paths, [location.pathname]: path }}>
       {children}
@@ -63,23 +87,36 @@ function WorkspacePages() {
   const active = useWorkspaceActive();
   const [visited, setVisited] = useState({});
   const content = useRef(null);
+
   useEffect(() => {
-    if (active) content.current?.focus({ preventScroll: true });
+    if (active) {
+      content.current?.focus({ preventScroll: true });
+    }
   }, [location.pathname, active]);
+
   useEffect(() => {
-    if (pages[location.pathname])
-      setVisited((previous) => ({ ...previous, [location.pathname]: location }));
+    if (pages[location.pathname]) {
+      setVisited((previous) => {
+        return { ...previous, [location.pathname]: location };
+      });
+    }
   }, [location]);
+
   const entries = {
     ...visited,
     ...(pages[location.pathname] ? { [location.pathname]: location } : {}),
   };
-  if (!pages[location.pathname]) return <Navigate to="/keys" replace />;
+
+  if (!pages[location.pathname]) {
+    return <Navigate to="/keys" replace />;
+  }
+
   return (
     <Box ref={content} tabIndex={-1} sx={{ outline: 'none', minWidth: 0 }}>
       {Object.entries(entries).map(([path, savedLocation]) => {
         const Page = pages[path];
         const allowed = !adminPages.has(path) || capabilities?.administrator;
+
         return (
           <Box
             key={path}
@@ -115,6 +152,7 @@ function WorkspacePages() {
 
 function WorkspaceNavigation({ profile, children }) {
   const [open, setOpen] = useState(false);
+
   return (
     <Stack
       direction={{ xs: 'column', md: 'row' }}
@@ -124,7 +162,9 @@ function WorkspaceNavigation({ profile, children }) {
       <Button
         startIcon={<MenuIcon />}
         variant="outlined"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          return setOpen(true);
+        }}
         sx={{ display: { md: 'none' }, alignSelf: 'flex-start' }}
       >
         Navigate workspace
@@ -142,18 +182,33 @@ function WorkspaceNavigation({ profile, children }) {
       >
         <NavMenu workspace />
       </Box>
-      <Drawer open={open} onClose={() => setOpen(false)}>
+      <Drawer
+        open={open}
+        onClose={() => {
+          return setOpen(false);
+        }}
+      >
         <Box component="nav" aria-label="Workspace menu" sx={{ width: 260, p: 2 }}>
           <Stack
             direction="row"
             sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}
           >
             <Typography fontWeight={600}>{profile.Name}</Typography>
-            <IconButton aria-label="Close navigation" onClick={() => setOpen(false)}>
+            <IconButton
+              aria-label="Close navigation"
+              onClick={() => {
+                return setOpen(false);
+              }}
+            >
               <CloseIcon />
             </IconButton>
           </Stack>
-          <NavMenu workspace onNavigate={() => setOpen(false)} />
+          <NavMenu
+            workspace
+            onNavigate={() => {
+              return setOpen(false);
+            }}
+          />
         </Box>
       </Drawer>
       <Box sx={{ minWidth: 0, flex: 1, width: '100%' }}>{children}</Box>
@@ -171,30 +226,43 @@ export default function Workspace({
   const instanceReadOnly = useReadOnly();
   const service = useMemo(() => {
     const store = new SessionStore();
+
     return new DataService({
       GetActiveSession: () => {
         const current = store.Get(profile.Name);
+
         return current?.BackEnd === profile.BackEnd &&
           current.UserName === profile.UserName &&
           (current.Authenticated || current.Password !== undefined)
           ? current
           : undefined;
       },
-      Get: (name) => store.Get(name),
-      Add: (value) => store.Add(value),
+      Get: (name) => {
+        return store.Get(name);
+      },
+      Add: (value) => {
+        return store.Add(value);
+      },
     });
   }, [profile.Name, profile.BackEnd, profile.UserName]);
   const [capabilities, setCapabilities] = useState(null);
   const [capabilityError, setCapabilityError] = useState('');
   const [accessVersion, setAccessVersion] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
     let inFlight = false;
+
     const load = async () => {
-      if (inFlight || controller.signal.aborted) return;
+      if (inFlight || controller.signal.aborted) {
+        return;
+      }
+
       inFlight = true;
+
       try {
         const value = await service.GetCapabilities(controller.signal);
+
         if (!controller.signal.aborted) {
           setCapabilities(value);
           setCapabilityError('');
@@ -202,6 +270,7 @@ export default function Workspace({
       } catch {
         if (!controller.signal.aborted) {
           setCapabilities(null);
+
           setCapabilityError(
             'Could not verify access. Administrative and mutating controls are disabled. Reconnect or refresh access.',
           );
@@ -210,15 +279,20 @@ export default function Workspace({
         inFlight = false;
       }
     };
+
     load();
+
     const timer = setInterval(load, 30000);
+
     window.addEventListener('focus', load);
+
     return () => {
       controller.abort();
       clearInterval(timer);
       window.removeEventListener('focus', load);
     };
   }, [service, accessVersion]);
+
   return (
     <DataServiceContext.Provider value={service}>
       <CapabilityContext.Provider value={capabilities}>
@@ -268,7 +342,11 @@ export default function Workspace({
                         <Button
                           color="inherit"
                           size="small"
-                          onClick={() => setAccessVersion((value) => value + 1)}
+                          onClick={() => {
+                            return setAccessVersion((value) => {
+                              return value + 1;
+                            });
+                          }}
                         >
                           Refresh access
                         </Button>

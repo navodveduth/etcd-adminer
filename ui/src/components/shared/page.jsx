@@ -107,7 +107,10 @@ export function EmptyState({ title, description, action, compact = false }) {
 }
 
 export function ErrorState({ message, onRetry, retryLabel = 'Try again', severity = 'error' }) {
-  if (!message) return null;
+  if (!message) {
+    return null;
+  }
+
   return (
     <Alert
       severity={severity}
@@ -134,9 +137,9 @@ export function LoadingState({ label = 'Loading…', rows = 3 }) {
           {label}
         </Typography>
       </Stack>
-      {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} height={42} sx={{ mb: 1 }} />
-      ))}
+      {Array.from({ length: rows }, (_, i) => {
+        return <Skeleton key={i} height={42} sx={{ mb: 1 }} />;
+      })}
     </Box>
   );
 }
@@ -170,6 +173,7 @@ export function DataTable({ children, sx, ...props }) {
 export function CopyValue({ value, label = 'value', mono = true, shorten = false }) {
   const [message, setMessage] = useState('');
   const text = value == null || value === '' ? 'Unavailable' : String(value);
+
   return (
     <Stack
       direction="row"

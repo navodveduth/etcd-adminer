@@ -17,7 +17,9 @@ func TestReadOnlyRejectsAllMutationsExceptAuthentication(t *testing.T) {
 		{"POST", "/api/future-mutating-feature", 403}, {"DELETE", "/api/auth", 403},
 	} {
 		w := httptest.NewRecorder()
-		ReadOnly(true)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })).ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		ReadOnly(true)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(204)
+		})).ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
 		if w.Code != tc.status {
 			t.Fatalf("%s %s = %d, want %d", tc.method, tc.path, w.Code, tc.status)
 		}

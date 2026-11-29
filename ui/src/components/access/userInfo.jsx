@@ -41,6 +41,7 @@ export default function UserInfo(props) {
   const [message, setMessage] = React.useState(null);
   const [removingRole, setRemovingRole] = React.useState('');
   const [revokeConfirmation, setRevokeConfirmation] = React.useState('');
+
   useEffect(() => {
     if (!active) {
       setPassword('');
@@ -56,13 +57,21 @@ export default function UserInfo(props) {
     async (username, signal) => {
       try {
         let userDetails = await dataService.FetchUser(username, signal);
-        if (signal?.aborted) return;
+
+        if (signal?.aborted) {
+          return;
+        }
+
         if (userDetails.roles == null) {
           userDetails.roles = [];
         }
+
         setUser(userDetails);
       } catch (error) {
-        if (signal?.aborted) return;
+        if (signal?.aborted) {
+          return;
+        }
+
         setMessage({
           severity: 'error',
           text: error.response?.data?.message ?? 'Could not load user details.',
@@ -74,6 +83,7 @@ export default function UserInfo(props) {
 
   useEffect(() => {
     const controller = new AbortController();
+
     setSelectedRole('');
     setRootConfirmation('');
     setRemovingRole('');
@@ -81,19 +91,30 @@ export default function UserInfo(props) {
     setConfirmPassword('');
     setMessage(null);
     fetchUser(props.userName, controller.signal);
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [props.userName, fetchUser]);
 
   const handleClickAssignRole = async () => {
-    if (readOnly || roleBusy || !ready) return;
+    if (readOnly || roleBusy || !ready) {
+      return;
+    }
+
     setRoleBusy(true);
+
     try {
-      if (selectedRole === 'root' && rootConfirmation !== 'GRANT ROOT') return;
+      if (selectedRole === 'root' && rootConfirmation !== 'GRANT ROOT') {
+        return;
+      }
+
       let isSuccess = await dataService.AssignRole(
         user.name,
         selectedRole,
         selectedRole === 'root' ? rootConfirmation : undefined,
       );
+
       if (isSuccess) {
         setSelectedRole('');
         setRootConfirmation('');
@@ -113,10 +134,15 @@ export default function UserInfo(props) {
   };
 
   const handleDelete = async (role) => {
-    if (readOnly || roleBusy || !ready) return;
+    if (readOnly || roleBusy || !ready) {
+      return;
+    }
+
     setRoleBusy(true);
+
     try {
       let isSuccess = await dataService.RemoveRole(user.name, role);
+
       if (isSuccess) {
         setMessage({ severity: 'success', text: 'Role removed.' });
         setRemovingRole('');
@@ -135,7 +161,9 @@ export default function UserInfo(props) {
   };
 
   const getRoles = () => {
-    return props.allRoles.filter((element) => !user.roles.includes(element));
+    return props.allRoles.filter((element) => {
+      return !user.roles.includes(element);
+    });
   };
 
   const handleChange = (event) => {
@@ -174,38 +202,40 @@ export default function UserInfo(props) {
               } else {
                 return (
                   <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                    {user.roles.map((role) => (
-                      <Stack
-                        key={role}
-                        direction="row"
-                        spacing={0.25}
-                        sx={{ alignItems: 'center' }}
-                      >
-                        <Chip
-                          label={role}
-                          variant="outlined"
-                          component={Link}
-                          to={`/roles?name=${encodeURIComponent(role)}`}
-                          clickable
-                        />
-                        <IconButton
-                          size="small"
-                          aria-label={`Remove role ${role}`}
-                          disabled={
-                            readOnly ||
-                            roleBusy ||
-                            !ready ||
-                            (user.name === 'root' && role === 'root')
-                          }
-                          onClick={() => {
-                            setRevokeConfirmation('');
-                            setRemovingRole(role);
-                          }}
+                    {user.roles.map((role) => {
+                      return (
+                        <Stack
+                          key={role}
+                          direction="row"
+                          spacing={0.25}
+                          sx={{ alignItems: 'center' }}
                         >
-                          <RemoveCircleOutlineIcon fontSize="small" />
-                        </IconButton>
-                      </Stack>
-                    ))}
+                          <Chip
+                            label={role}
+                            variant="outlined"
+                            component={Link}
+                            to={`/roles?name=${encodeURIComponent(role)}`}
+                            clickable
+                          />
+                          <IconButton
+                            size="small"
+                            aria-label={`Remove role ${role}`}
+                            disabled={
+                              readOnly ||
+                              roleBusy ||
+                              !ready ||
+                              (user.name === 'root' && role === 'root')
+                            }
+                            onClick={() => {
+                              setRevokeConfirmation('');
+                              setRemovingRole(role);
+                            }}
+                          >
+                            <RemoveCircleOutlineIcon fontSize="small" />
+                          </IconButton>
+                        </Stack>
+                      );
+                    })}
                   </Stack>
                 );
               }
@@ -227,11 +257,13 @@ export default function UserInfo(props) {
               onChange={handleChange}
               autoWidth
             >
-              {getRoles().map((role) => (
-                <MenuItem key={role} value={role}>
-                  {role}
-                </MenuItem>
-              ))}
+              {getRoles().map((role) => {
+                return (
+                  <MenuItem key={role} value={role}>
+                    {role}
+                  </MenuItem>
+                );
+              })}
             </Select>
           </FormControl>
           <FormControl sx={{ m: 1 }}>
@@ -244,7 +276,9 @@ export default function UserInfo(props) {
                 <TextField
                   label="Type GRANT ROOT to confirm"
                   value={rootConfirmation}
-                  onChange={(event) => setRootConfirmation(event.target.value)}
+                  onChange={(event) => {
+                    return setRootConfirmation(event.target.value);
+                  }}
                   disabled={readOnly}
                 />
               </>
@@ -279,7 +313,9 @@ export default function UserInfo(props) {
           type={showPasswords ? 'text' : 'password'}
           autoComplete="new-password"
           value={password}
-          onChange={(event) => setPassword(event.target.value)}
+          onChange={(event) => {
+            return setPassword(event.target.value);
+          }}
           disabled={readOnly || passwordBusy}
           error={new TextEncoder().encode(password).length > 72}
           helperText={`${new TextEncoder().encode(password).length} / 72 UTF-8 bytes. Existing credentials may require reauthentication after a change.`}
@@ -289,7 +325,11 @@ export default function UserInfo(props) {
                 <InputAdornment position="end">
                   <IconButton
                     aria-label={showPasswords ? 'Hide new passwords' : 'Show new passwords'}
-                    onClick={() => setShowPasswords((value) => !value)}
+                    onClick={() => {
+                      return setShowPasswords((value) => {
+                        return !value;
+                      });
+                    }}
                   >
                     {showPasswords ? <VisibilityOffIcon /> : <VisibilityIcon />}
                   </IconButton>
@@ -303,7 +343,9 @@ export default function UserInfo(props) {
           type={showPasswords ? 'text' : 'password'}
           autoComplete="new-password"
           value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
+          onChange={(event) => {
+            return setConfirmPassword(event.target.value);
+          }}
           disabled={readOnly || passwordBusy}
           error={Boolean(confirmPassword && password !== confirmPassword)}
           helperText={
@@ -324,10 +366,13 @@ export default function UserInfo(props) {
           onClick={async () => {
             setPasswordBusy(true);
             setMessage(null);
+
             try {
               const result = await dataService.ChangePassword(user.name, password);
+
               setPassword('');
               setConfirmPassword('');
+
               setMessage({
                 severity: 'success',
                 text: result.reauthenticate
@@ -352,7 +397,9 @@ export default function UserInfo(props) {
       <Dialog
         open={Boolean(removingRole)}
         onClose={() => {
-          if (!roleBusy) setRemovingRole('');
+          if (!roleBusy) {
+            setRemovingRole('');
+          }
         }}
         aria-labelledby="remove-user-role-title"
         fullWidth
@@ -368,14 +415,22 @@ export default function UserInfo(props) {
             <TextField
               label="Type REVOKE ROOT to confirm"
               value={revokeConfirmation}
-              onChange={(event) => setRevokeConfirmation(event.target.value)}
+              onChange={(event) => {
+                return setRevokeConfirmation(event.target.value);
+              }}
               sx={{ mt: 2 }}
               fullWidth
             />
           )}
         </DialogContent>
         <DialogActions>
-          <Button autoFocus disabled={roleBusy} onClick={() => setRemovingRole('')}>
+          <Button
+            autoFocus
+            disabled={roleBusy}
+            onClick={() => {
+              return setRemovingRole('');
+            }}
+          >
             Keep role
           </Button>
           <Button
@@ -386,7 +441,9 @@ export default function UserInfo(props) {
               !ready ||
               (removingRole === 'root' && revokeConfirmation !== 'REVOKE ROOT')
             }
-            onClick={() => handleDelete(removingRole)}
+            onClick={() => {
+              return handleDelete(removingRole);
+            }}
           >
             Remove role
           </Button>

@@ -28,9 +28,15 @@ import { useRememberSessions } from '../../data/context';
 export default function Connection({ onSessionChange, initialProfile }) {
   const rememberAvailable = useRememberSessions();
   const [loggingOut, setLoggingOut] = useState(false);
-  const store = useMemo(() => new SessionStore(), []);
-  const service = useMemo(() => new DataService(), []);
-  const [profiles, setProfiles] = useState(() => store.GetAll());
+  const store = useMemo(() => {
+    return new SessionStore();
+  }, []);
+  const service = useMemo(() => {
+    return new DataService();
+  }, []);
+  const [profiles, setProfiles] = useState(() => {
+    return store.GetAll();
+  });
   const [pending, setPending] = useState(null);
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
@@ -41,25 +47,45 @@ export default function Connection({ onSessionChange, initialProfile }) {
   const [disconnecting, setDisconnecting] = useState(false);
   const controller = useRef(null);
   const autoOpened = useRef(null);
+
   useEffect(() => {
     if (!initialProfile) {
       autoOpened.current = null;
+
       return;
     }
-    if (autoOpened.current === initialProfile) return;
+
+    if (autoOpened.current === initialProfile) {
+      return;
+    }
+
     autoOpened.current = initialProfile;
+
     const profile = store.Get(initialProfile);
-    if (!profile) return;
+
+    if (!profile) {
+      return;
+    }
+
     if (profile.Authenticated) {
       store.SetActiveSession(profile);
       onSessionChange?.({ open: true });
-    } else setPending(profile);
+    } else {
+      setPending(profile);
+    }
   }, [initialProfile, store, onSessionChange]);
-  useEffect(() => () => controller.current?.abort(), []);
+
+  useEffect(() => {
+    return () => {
+      return controller.current?.abort();
+    };
+  }, []);
+
   const refresh = (open = false) => {
     setProfiles(store.GetAll());
     onSessionChange?.({ open });
   };
+
   const openProfile = (profile, reauthenticate = false) => {
     if (
       !reauthenticate &&
@@ -74,6 +100,7 @@ export default function Connection({ onSessionChange, initialProfile }) {
       setError(null);
     }
   };
+
   const cancel = () => {
     controller.current?.abort();
     setPending(null);
@@ -82,14 +109,21 @@ export default function Connection({ onSessionChange, initialProfile }) {
     setConnecting(false);
     setError(null);
   };
+
   const connect = async (event) => {
     event.preventDefault();
-    if (connecting || !pending) return;
+
+    if (connecting || !pending) {
+      return;
+    }
+
     const profile = pending;
     const abort = new AbortController();
+
     controller.current = abort;
     setConnecting(true);
     setError(null);
+
     try {
       const success = await service.TestConnection(
         profile.UserName,
@@ -98,42 +132,56 @@ export default function Connection({ onSessionChange, initialProfile }) {
         abort.signal,
         { profile: profile.Name, remember: rememberAvailable },
       );
-      if (abort.signal.aborted) return;
-      if (!success) {
-        setError('Authentication failed. Check the username and password for this backend.');
+
+      if (abort.signal.aborted) {
         return;
       }
+
+      if (!success) {
+        setError('Authentication failed. Check the username and password for this backend.');
+
+        return;
+      }
+
       store.Add(
         new Session(profile.Name, profile.BackEnd, profile.Endpoints, profile.UserName, password),
       );
+
       store.SetActiveSession(profile);
       setPending(null);
       setPassword('');
       setVisible(false);
       refresh(true);
     } catch (error) {
-      if (!abort.signal.aborted)
+      if (!abort.signal.aborted) {
         setError(
           connectionErrorMessage(
             error,
             'Could not connect. Check the backend, network and server TLS settings, then try again.',
           ),
         );
+      }
     } finally {
-      if (!abort.signal.aborted) setConnecting(false);
+      if (!abort.signal.aborted) {
+        setConnecting(false);
+      }
     }
   };
+
   const all = Object.values(profiles);
-  const filtered = all.filter((profile) =>
-    [profile.Name, profile.BackEnd, profile.UserName, String(profile.Endpoints)].some((value) =>
-      value.toLowerCase().includes(query.toLowerCase()),
-    ),
-  );
+  const filtered = all.filter((profile) => {
+    return [profile.Name, profile.BackEnd, profile.UserName, String(profile.Endpoints)].some(
+      (value) => {
+        return value.toLowerCase().includes(query.toLowerCase());
+      },
+    );
+  });
   const newConnection = (
     <Button component={Link} to="/connection/new" variant="contained" startIcon={<AddIcon />}>
       New connection
     </Button>
   );
+
   return (
     <>
       <PageHeader
@@ -164,7 +212,9 @@ export default function Connection({ onSessionChange, initialProfile }) {
             <TextField
               label="Search connections"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                return setQuery(event.target.value);
+              }}
               sx={{ width: { xs: '100%', sm: 360 } }}
             />
             <Typography variant="body2" color="text.secondary">
@@ -180,15 +230,17 @@ export default function Connection({ onSessionChange, initialProfile }) {
               alignItems: 'stretch',
             }}
           >
-            {filtered.map((profile) => (
-              <ConnectionCard
-                key={profile.Name}
-                connection={profile}
-                isActive={profile.isActive}
-                openProfile={openProfile}
-                deleteSession={setRemoving}
-              />
-            ))}
+            {filtered.map((profile) => {
+              return (
+                <ConnectionCard
+                  key={profile.Name}
+                  connection={profile}
+                  isActive={profile.isActive}
+                  openProfile={openProfile}
+                  deleteSession={setRemoving}
+                />
+              );
+            })}
           </Box>
           {!filtered.length && (
             <Section>
@@ -196,12 +248,26 @@ export default function Connection({ onSessionChange, initialProfile }) {
                 compact
                 title="No matching profiles"
                 description="Try a profile name, backend, endpoint or username."
-                action={<Button onClick={() => setQuery('')}>Clear search</Button>}
+                action={
+                  <Button
+                    onClick={() => {
+                      return setQuery('');
+                    }}
+                  >
+                    Clear search
+                  </Button>
+                }
               />
             </Section>
           )}
           <Stack direction="row" sx={{ mt: 2, justifyContent: 'flex-end' }}>
-            <Button onClick={() => setDisconnecting(true)}>Disconnect all</Button>
+            <Button
+              onClick={() => {
+                return setDisconnecting(true);
+              }}
+            >
+              Disconnect all
+            </Button>
           </Stack>
         </>
       )}
@@ -243,7 +309,9 @@ export default function Connection({ onSessionChange, initialProfile }) {
               type={visible ? 'text' : 'password'}
               autoComplete="current-password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                return setPassword(event.target.value);
+              }}
               disabled={connecting}
               fullWidth
               slotProps={{
@@ -253,7 +321,11 @@ export default function Connection({ onSessionChange, initialProfile }) {
                       <IconButton
                         aria-label={visible ? 'Hide password' : 'Show password'}
                         disabled={connecting}
-                        onClick={() => setVisible((value) => !value)}
+                        onClick={() => {
+                          return setVisible((value) => {
+                            return !value;
+                          });
+                        }}
                       >
                         {visible ? <VisibilityOffOutlinedIcon /> : <VisibilityOutlinedIcon />}
                       </IconButton>
@@ -282,12 +354,18 @@ export default function Connection({ onSessionChange, initialProfile }) {
         confirmLabel="Delete profile"
         busy={loggingOut}
         warning={error ?? undefined}
-        onCancel={() => setRemoving(null)}
+        onCancel={() => {
+          return setRemoving(null);
+        }}
         onConfirm={async () => {
           setLoggingOut(true);
           setError(null);
+
           try {
-            if (removing.SessionID) await service.Logout(removing.SessionID);
+            if (removing.SessionID) {
+              await service.Logout(removing.SessionID);
+            }
+
             store.Delete(removing);
             setRemoving(null);
             refresh();
@@ -305,12 +383,18 @@ export default function Connection({ onSessionChange, initialProfile }) {
         confirmLabel="Disconnect all"
         busy={loggingOut}
         warning={error ?? undefined}
-        onCancel={() => setDisconnecting(false)}
+        onCancel={() => {
+          return setDisconnecting(false);
+        }}
         onConfirm={async () => {
           setLoggingOut(true);
           setError(null);
+
           try {
-            if (rememberAvailable) await service.Logout();
+            if (rememberAvailable) {
+              await service.Logout();
+            }
+
             store.DisconnectAll();
             setDisconnecting(false);
             refresh();

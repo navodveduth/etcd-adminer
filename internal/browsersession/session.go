@@ -100,7 +100,10 @@ func (m *Manager) transport(r *http.Request) (secure, allowed bool) {
 	}
 	return r.TLS != nil, r.TLS != nil || loopback(r.Host)
 }
-func (m *Manager) Available(r *http.Request) bool { _, ok := m.transport(r); return ok }
+func (m *Manager) Available(r *http.Request) bool {
+	_, ok := m.transport(r)
+	return ok
+}
 func (m *Manager) OriginAllowed(r *http.Request) bool {
 	expected := m.origin
 	if expected == "" {

@@ -30,15 +30,17 @@ export default function Node({ node }) {
         <dt>Client endpoints</dt>
         <dd>
           {node.clientUrls?.length
-            ? node.clientUrls.map((url) => (
-                <CopyValue key={url} value={url} label="client endpoint" />
-              ))
+            ? node.clientUrls.map((url) => {
+                return <CopyValue key={url} value={url} label="client endpoint" />;
+              })
             : 'Not advertised'}
         </dd>
         <dt>Peer endpoints</dt>
         <dd>
           {node.peerUrls?.length
-            ? node.peerUrls.map((url) => <CopyValue key={url} value={url} label="peer endpoint" />)
+            ? node.peerUrls.map((url) => {
+                return <CopyValue key={url} value={url} label="peer endpoint" />;
+              })
             : 'Not advertised'}
         </dd>
         <dt>Raw database sizes</dt>

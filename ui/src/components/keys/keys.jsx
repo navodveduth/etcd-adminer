@@ -36,8 +36,13 @@ export default function Keys() {
       setParams(
         (previous) => {
           const next = new URLSearchParams(previous);
-          if (value) next.set(name, value);
-          else next.delete(name);
+
+          if (value) {
+            next.set(name, value);
+          } else {
+            next.delete(name);
+          }
+
           return next;
         },
         { replace: true },
@@ -71,73 +76,115 @@ export default function Keys() {
   const [pendingAction, setPendingAction] = useState(null);
   const [addingKey, setAddingKey] = useState(false);
   const [createdKey, setCreatedKey] = useState('');
+
   useWorkspaceActivity('draft', dirty ? 'Unsaved draft' : '');
   useWorkspaceActivity('keys-watch', view === 1 && live && prefix ? `Keys: ${liveStatus}` : '');
+
   const prefixRef = useRef(null);
   const activeKeyRef = useRef(activeKey);
+
   activeKeyRef.current = activeKey;
+
   const pageRef = useRef(page);
+
   pageRef.current = page;
+
   const locationState = useRef({ prefix: queryPrefix, key: queryKey, view: queryView });
   const editingState = useRef({ activeKey, dirty });
+
   editingState.current = { activeKey, dirty };
+
   const cancelLocationKey = useRef(undefined);
+
   useEffect(() => {
     const previous = locationState.current;
+
     locationState.current = { prefix: queryPrefix, key: queryKey, view: queryView };
+
     if (previous.prefix !== queryPrefix) {
       setPrefixInput(queryPrefix);
       setPrefix(queryPrefix);
       setCursor(null);
     }
+
     if (previous.view !== queryView) {
       setView(queryView);
       setCursor(null);
       setLoading(true);
     }
+
     if (previous.key !== queryKey && editingState.current.activeKey !== queryKey) {
       const apply = () => {
         setIsNewKey(false);
         setActiveKey(queryKey);
       };
+
       if (editingState.current.dirty) {
         cancelLocationKey.current = previous.key;
-        setPendingAction(() => apply);
-      } else apply();
+
+        setPendingAction(() => {
+          return apply;
+        });
+      } else {
+        apply();
+      }
     }
   }, [queryPrefix, queryKey, queryView]);
 
   useEffect(() => {
-    if (prefixComposing || prefixInput === prefix) return;
+    if (prefixComposing || prefixInput === prefix) {
+      return;
+    }
+
     const timer = setTimeout(() => {
       setCursor(null);
       setPrefix(prefixInput);
       locationState.current.prefix = prefixInput;
       updateQuery('prefix', prefixInput);
     }, 350);
-    return () => clearTimeout(timer);
+
+    return () => {
+      return clearTimeout(timer);
+    };
   }, [prefixInput, prefix, prefixComposing, updateQuery]);
 
   useEffect(() => {
     const controller = new AbortController();
+
     setLoading(true);
     setError(null);
     setSelected([]);
     setMembershipStale(false);
     setServerRevisions({});
+
     if (view === 0) {
       setLoading(false);
-      return () => controller.abort();
+
+      return () => {
+        return controller.abort();
+      };
     }
-    if (prefixPending) return () => controller.abort();
+
+    if (prefixPending) {
+      return () => {
+        return controller.abort();
+      };
+    }
+
     setPage({ items: [], hasMore: false, revision: '0' });
+
     service
       .GetKeyPage({ prefix, cursor, limit: 100 }, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setPage(data);
+        if (!controller.signal.aborted) {
+          setPage(data);
+        }
       })
       .catch((error) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
+
         setError(
           error.response?.data?.message ??
             error.message ??
@@ -145,9 +192,14 @@ export default function Keys() {
         );
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [service, prefix, cursor, refresh, prefixPending, view]);
 
   useEffect(() => {
@@ -161,60 +213,87 @@ export default function Keys() {
       page.revision === '0'
     ) {
       setLiveStatus('Off');
+
       return;
     }
+
     const controller = new AbortController();
     let revision = page.revision;
     let failures = 0;
+
     const listen = async () => {
       while (!controller.signal.aborted) {
         let plannedReconnect = false;
+
         try {
           setLiveStatus('Connecting');
+
           await service.WatchChanges(
             { key: prefix, mode: 'prefix', values: false, afterRevision: revision },
             (frame) => {
-              if (controller.signal.aborted) return;
+              if (controller.signal.aborted) {
+                return;
+              }
+
               if (frame.event === 'resync') {
                 const error = new Error(frame.data.message);
+
                 error.fatal = true;
                 throw error;
               }
-              if (frame.event === 'ready') setLiveStatus('Live');
+
+              if (frame.event === 'ready') {
+                setLiveStatus('Live');
+              }
+
               if (frame.event === 'reconnect') {
                 plannedReconnect = true;
                 failures = 0;
               }
+
               if (frame.event === 'changes') {
-                const events = frame.data.events.filter(
-                  (event) => BigInt(event.revision) > BigInt(revision),
-                );
+                const events = frame.data.events.filter((event) => {
+                  return BigInt(event.revision) > BigInt(revision);
+                });
                 const updated = patchKeyPage(
                   pageRef.current,
                   events,
                   Boolean(cursor || pageRef.current.hasMore),
                 );
+
                 pageRef.current = updated.page;
                 setPage(updated.page);
-                if (updated.stale) setMembershipStale(true);
-                const selectedEvent = events.findLast(
-                  (event) => event.keyEncoding === 'utf8' && event.key === activeKeyRef.current,
-                );
-                if (selectedEvent)
+
+                if (updated.stale) {
+                  setMembershipStale(true);
+                }
+
+                const selectedEvent = events.findLast((event) => {
+                  return event.keyEncoding === 'utf8' && event.key === activeKeyRef.current;
+                });
+
+                if (selectedEvent) {
                   setServerRevisions({
                     [selectedEvent.key]:
                       selectedEvent.type === 'DELETE' ? 'deleted' : selectedEvent.revision,
                   });
+                }
+
                 revision = frame.data.revision;
                 failures = 0;
               }
             },
             controller.signal,
           );
-          if (!plannedReconnect && !controller.signal.aborted)
+
+          if (!plannedReconnect && !controller.signal.aborted) {
             throw new Error('Watch disconnected before a planned reconnect.');
+          }
         } catch (error) {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted) {
+            return;
+          }
+
           if (
             error.fatal ||
             [400, 401, 403, 409].includes(error.response?.status) ||
@@ -222,51 +301,99 @@ export default function Keys() {
           ) {
             setLiveStatus('Needs refresh');
             setMembershipStale(true);
+
             return;
           }
         }
+
         setLiveStatus('Reconnecting');
         await reconnectDelay(Math.min(30000, 1000 * 2 ** failures), controller.signal);
       }
     };
+
     listen().catch(() => {});
-    return () => controller.abort();
+
+    return () => {
+      return controller.abort();
+    };
   }, [view, live, prefix, loading, prefixPending, error, page.revision, service, cursor, refresh]);
 
   const restart = useCallback(() => {
     setCursor(null);
-    setRefresh((version) => version + 1);
+
+    setRefresh((version) => {
+      return version + 1;
+    });
   }, []);
 
-  const textItems = page.items.filter((item) => item.keyEncoding === 'utf8');
+  const textItems = page.items.filter((item) => {
+    return item.keyEncoding === 'utf8';
+  });
 
   const selectKey = (key) => {
-    if (key === activeKey) return;
-    if (dirty) {
-      setPendingAction(() => () => {
-        setIsNewKey(drafts.some((item) => item.key === key && !item.isDirectory));
-        setActiveKey(key);
-        updateQuery('key', key);
-      });
+    if (key === activeKey) {
       return;
     }
-    setIsNewKey(drafts.some((item) => item.key === key && !item.isDirectory));
+
+    if (dirty) {
+      setPendingAction(() => {
+        return () => {
+          setIsNewKey(
+            drafts.some((item) => {
+              return item.key === key && !item.isDirectory;
+            }),
+          );
+
+          setActiveKey(key);
+          updateQuery('key', key);
+        };
+      });
+
+      return;
+    }
+
+    setIsNewKey(
+      drafts.some((item) => {
+        return item.key === key && !item.isDirectory;
+      }),
+    );
+
     setActiveKey(key);
     updateQuery('key', key);
   };
 
   const createDraft = (key, isDirectory, confirmed = false) => {
-    if (readOnly) return;
-    if (!key) return;
-    if (!isDirectory && key === activeKey && isNewKey) return;
-    if (!isDirectory && dirty && !confirmed) {
-      setPendingAction(() => () => createDraft(key, isDirectory, true));
+    if (readOnly) {
       return;
     }
-    setDrafts((items) => [
-      ...items.filter((item) => item.key !== key),
-      { key, isDirectory, isVirtual: true },
-    ]);
+
+    if (!key) {
+      return;
+    }
+
+    if (!isDirectory && key === activeKey && isNewKey) {
+      return;
+    }
+
+    if (!isDirectory && dirty && !confirmed) {
+      setPendingAction(() => {
+        return () => {
+          return createDraft(key, isDirectory, true);
+        };
+      });
+
+      return;
+    }
+
+    setDrafts((items) => {
+      return [
+        ...items.filter((item) => {
+          return item.key !== key;
+        }),
+        { key, isDirectory, isVirtual: true },
+      ];
+    });
+
     if (!isDirectory) {
       setActiveKey(key);
       setIsNewKey(true);
@@ -274,23 +401,42 @@ export default function Keys() {
   };
 
   const deleteKey = async (node, confirmed = false) => {
-    if (readOnly) return;
+    if (readOnly) {
+      return;
+    }
+
     try {
       const deletingSelection =
         activeKey === node.abspath ||
         (node.type === 'directory' && activeKey?.startsWith(`${node.abspath}/`));
+
       if (deletingSelection && dirty && !confirmed) {
-        setPendingAction(() => () => deleteKey(node, true));
+        setPendingAction(() => {
+          return () => {
+            return deleteKey(node, true);
+          };
+        });
+
         return;
       }
-      if (!node.isVirtual) await service.DeleteNode(node.abspath, node.type === 'directory');
-      setDrafts((items) => items.filter((item) => item.key !== node.abspath));
+
+      if (!node.isVirtual) {
+        await service.DeleteNode(node.abspath, node.type === 'directory');
+      }
+
+      setDrafts((items) => {
+        return items.filter((item) => {
+          return item.key !== node.abspath;
+        });
+      });
+
       if (deletingSelection) {
         setActiveKey(null);
         updateQuery('key', null);
         setIsNewKey(false);
         setDirty(false);
       }
+
       restart();
     } catch (error) {
       setError(
@@ -300,7 +446,12 @@ export default function Keys() {
   };
 
   const onSaved = (key) => {
-    setDrafts((items) => items.filter((item) => item.key !== key));
+    setDrafts((items) => {
+      return items.filter((item) => {
+        return item.key !== key;
+      });
+    });
+
     setIsNewKey(false);
     updateQuery('key', key);
     restart();
@@ -313,6 +464,7 @@ export default function Keys() {
           event.preventDefault();
           prefixRef.current?.focus();
         }
+
         if (event.altKey && event.key.toLowerCase() === 'r') {
           event.preventDefault();
           restart();
@@ -339,7 +491,9 @@ export default function Keys() {
                 min="25"
                 max="60"
                 value={browserWidth}
-                onChange={(event) => setBrowserWidth(Number(event.target.value))}
+                onChange={(event) => {
+                  return setBrowserWidth(Number(event.target.value));
+                }}
                 aria-valuetext={`${browserWidth} percent`}
                 style={{ width: 100 }}
               />
@@ -349,7 +503,9 @@ export default function Keys() {
               variant="contained"
               startIcon={<AddIcon />}
               disabled={readOnly}
-              onClick={() => setAddingKey(true)}
+              onClick={() => {
+                return setAddingKey(true);
+              }}
             >
               New key
             </Button>
@@ -359,7 +515,9 @@ export default function Keys() {
       {createdKey && (
         <Alert
           severity="success"
-          onClose={() => setCreatedKey('')}
+          onClose={() => {
+            return setCreatedKey('');
+          }}
           sx={{ mb: 2, overflowWrap: 'anywhere' }}
         >
           Created <code>{createdKey}</code>. Your editor draft is unchanged. If the key is outside
@@ -369,7 +527,9 @@ export default function Keys() {
       {addingKey && (
         <CreateKeyDialog
           initialKey={prefixInput}
-          onClose={() => setAddingKey(false)}
+          onClose={() => {
+            return setAddingKey(false);
+          }}
           onCreated={(key) => {
             setAddingKey(false);
             setCreatedKey(key);
@@ -433,8 +593,12 @@ export default function Keys() {
                 size="small"
                 label="Key prefix"
                 value={prefixInput}
-                onChange={(event) => setPrefixInput(event.target.value)}
-                onCompositionStart={() => setPrefixComposing(true)}
+                onChange={(event) => {
+                  return setPrefixInput(event.target.value);
+                }}
+                onCompositionStart={() => {
+                  return setPrefixComposing(true);
+                }}
                 onCompositionEnd={(event) => {
                   setPrefixInput(event.target.value);
                   setPrefixComposing(false);
@@ -489,7 +653,9 @@ export default function Keys() {
                   <Checkbox
                     checked={live}
                     disabled={view === 0 || !prefix || prefixPending || loading}
-                    onChange={(event) => setLive(event.target.checked)}
+                    onChange={(event) => {
+                      return setLive(event.target.checked);
+                    }}
                   />
                 }
                 label={`Live prefix updates: ${liveStatus}`}
@@ -547,24 +713,37 @@ export default function Keys() {
                     drafts={drafts}
                     onKeyClick={selectKey}
                     fetchKeys={restart}
-                    createFile={(key) => createDraft(key, false)}
-                    createDirectory={(key) => createDraft(key, true)}
+                    createFile={(key) => {
+                      return createDraft(key, false);
+                    }}
+                    createDirectory={(key) => {
+                      return createDraft(key, true);
+                    }}
                     deleteKey={deleteKey}
                   />
                 )
               ) : (
                 <KeysList
                   activeKey={activeKey}
-                  items={[...textItems, ...drafts.filter((item) => !item.isDirectory)]}
+                  items={[
+                    ...textItems,
+                    ...drafts.filter((item) => {
+                      return !item.isDirectory;
+                    }),
+                  ]}
                   loading={loading || prefixPending}
                   onKeyClick={selectKey}
                   deleteKey={deleteKey}
                   selected={selected}
-                  onSelect={(key) =>
-                    setSelected((items) =>
-                      items.includes(key) ? items.filter((item) => item !== key) : [...items, key],
-                    )
-                  }
+                  onSelect={(key) => {
+                    return setSelected((items) => {
+                      return items.includes(key)
+                        ? items.filter((item) => {
+                            return item !== key;
+                          })
+                        : [...items, key];
+                    });
+                  }}
                 />
               )}
             </Box>
@@ -587,7 +766,9 @@ export default function Keys() {
                 sx={{ mt: 2, flexWrap: 'wrap', justifyContent: 'flex-end' }}
               >
                 <Button
-                  onClick={() => setCursor(page.nextCursor)}
+                  onClick={() => {
+                    return setCursor(page.nextCursor);
+                  }}
                   disabled={loading || prefixPending || Boolean(error) || !page.hasMore}
                 >
                   Next page
@@ -624,6 +805,7 @@ export default function Keys() {
         confirmLabel="Discard and continue"
         onCancel={() => {
           setPendingAction(null);
+
           if (cancelLocationKey.current !== undefined) {
             updateQuery('key', cancelLocationKey.current);
             cancelLocationKey.current = undefined;
@@ -631,6 +813,7 @@ export default function Keys() {
         }}
         onConfirm={() => {
           const action = pendingAction;
+
           setPendingAction(null);
           cancelLocationKey.current = undefined;
           action?.();

@@ -7,12 +7,14 @@ import { SessionStore } from '../../storage/session';
 export default function BottomInfoBar(props) {
   const sessionStore = new SessionStore();
 
-  const Item = styled(Paper)(({ theme }) => ({
-    ...theme.typography.body2,
-    padding: theme.spacing(1),
-    textAlign: 'center',
-    color: theme.palette.text.secondary,
-  }));
+  const Item = styled(Paper)(({ theme }) => {
+    return {
+      ...theme.typography.body2,
+      padding: theme.spacing(1),
+      textAlign: 'center',
+      color: theme.palette.text.secondary,
+    };
+  });
 
   return (
     <Paper sx={{ p: 1, display: 'flex', flexDirection: 'column', height: '50px' }}>

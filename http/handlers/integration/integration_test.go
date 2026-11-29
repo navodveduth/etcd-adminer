@@ -288,7 +288,9 @@ func TestRBACIntegration(t *testing.T) {
 			t.Fatal("history crossed deletion/recreation boundary")
 		}
 	})
-	t.Run("persistent root-only audit", func(t *testing.T) { testAuditIntegration(t, ctx, admin, provider, logger, password, tlsConfig) })
+	t.Run("persistent root-only audit", func(t *testing.T) {
+		testAuditIntegration(t, ctx, admin, provider, logger, password, tlsConfig)
+	})
 	t.Run("RBAC administration and legacy protections", func(t *testing.T) {
 		invoke := func(method, path, user, pass, body string, action http.HandlerFunc, vars map[string]string) *httptest.ResponseRecorder {
 			r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -1253,7 +1255,9 @@ func TestRBACIntegration(t *testing.T) {
 				t.Fatal("first-page work was not bounded")
 			}
 		}
-		sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+		sort.Slice(latencies, func(i, j int) bool {
+			return latencies[i] < latencies[j]
+		})
 		t.Logf("100k-key authenticated first page, 20 samples: p50=%s p95=%s", latencies[9], latencies[18])
 	})
 }
