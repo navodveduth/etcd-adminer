@@ -421,6 +421,11 @@ try {
     await card.getByRole('button', { name: 'Open workspace' }).click();
     const password = page.getByLabel('Password', { exact: true });
     await password.fill('temporary-browser-test');
+    assert.equal(
+      await page.getByRole('link', { name: 'Edit / repair connection', exact: true }).count(),
+      0,
+    );
+    assert.equal(await page.getByText(/Use your browser password manager/).count(), 0);
     await page.getByRole('button', { name: 'Authenticate', exact: true }).click();
     await page.getByRole('heading', { name: 'Key browser', exact: true }).waitFor();
   };

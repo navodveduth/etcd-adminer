@@ -341,20 +341,18 @@ export default function Connection({ onSessionChange, initialProfile }) {
                 },
               }}
             />
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-              Use your browser password manager to save or autofill this login. Choose the entry for
-              this backend and username.
-            </Typography>
           </DialogContent>
           <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
-            <Button
-              component={Link}
-              to={`/connection/new?edit=${encodeURIComponent(pending?.Name ?? '')}`}
-              disabled={connecting}
-              onClick={cancel}
-            >
-              Edit / repair connection
-            </Button>
+            {(error || pending?.RecoveredProfile) && (
+              <Button
+                component={Link}
+                to={`/connection/new?edit=${encodeURIComponent(pending?.Name ?? '')}`}
+                disabled={connecting}
+                onClick={cancel}
+              >
+                Edit / repair connection
+              </Button>
+            )}
             <Button onClick={cancel}>{connecting ? 'Cancel request' : 'Cancel'}</Button>
             <Button variant="contained" type="submit" disabled={connecting}>
               {connecting ? 'Authenticating…' : 'Authenticate'}

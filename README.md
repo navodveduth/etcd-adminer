@@ -565,8 +565,9 @@ required. Profile names must be non-empty and at most 512 UTF-8 bytes, matching
 the server's remembered-login validation. Successful authentication clears the
 repair notice. No password is recovered from browser storage.
 
-The authentication dialog also offers **Edit / repair connection** for correcting
-a stale backend or username without deleting and recreating the saved profile.
+After a login error, or for a recovered profile, the authentication dialog offers
+**Edit / repair connection** for correcting a stale backend or username without
+deleting and recreating the saved profile. It stays hidden during normal login.
 Adminer does not silently select a different backend, delete profiles for invalid
 passwords or network/server failures, or retry writes after reauthentication.
 Unknown-backend, invalid-profile, session-capacity, Origin and timeout errors are

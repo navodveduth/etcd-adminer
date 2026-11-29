@@ -49,6 +49,8 @@ it('reauthenticates saved metadata without storing the password and supports dis
   expect(username).toHaveAttribute('name', 'username');
   expect(username).toHaveAttribute('autocomplete', 'username');
   expect(username).toHaveAttribute('readonly');
+  expect(screen.queryByText(/Use your browser password manager/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Edit / repair connection' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('Password')).toHaveAttribute('name', 'password');
   expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
   expect(username.closest('form')).toHaveAttribute('autocomplete', 'on');
@@ -157,6 +159,7 @@ it('automatically recovers an unnamed legacy profile and reauthenticates it with
 
   await user.click(screen.getByRole('button', { name: 'Open workspace' }));
   expect(await screen.findByText(/repaired automatically/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Edit / repair connection' })).toBeInTheDocument();
   expect(screen.getByLabelText('Username')).toHaveValue('driver-writer');
   await user.type(screen.getByLabelText('Password'), 'fresh-secret');
   await user.click(screen.getByRole('button', { name: 'Authenticate', exact: true }));
@@ -214,6 +217,9 @@ it('keeps profiles on backend failures and offers a repair path instead of delet
   });
 
   expect(authenticate).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+  await user.click(await screen.findByRole('button', { name: 'Open workspace' }));
+  expect(screen.queryByRole('link', { name: 'Edit / repair connection' })).not.toBeInTheDocument();
 });
 
 it('does not erase a saved connection for timeouts or a rejected password', async () => {
