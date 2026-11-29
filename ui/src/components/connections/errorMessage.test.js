@@ -16,3 +16,17 @@ it('preserves API error messages and fallback errors', () => {
 
   expect(connectionErrorMessage({}, 'Unavailable')).toBe('Unavailable');
 });
+
+it('distinguishes invalid profile/backend metadata and session limits from transport failures', () => {
+  expect(
+    connectionErrorMessage({ response: { status: 400, data: { code: 'invalid_profile' } } }),
+  ).toContain('Edit / repair connection');
+
+  expect(
+    connectionErrorMessage({ response: { status: 400, data: { code: 'invalid_backend' } } }),
+  ).toContain('will not switch environments automatically');
+
+  expect(
+    connectionErrorMessage({ response: { status: 429, data: { code: 'session_unavailable' } } }),
+  ).toContain('not a backend network error');
+});

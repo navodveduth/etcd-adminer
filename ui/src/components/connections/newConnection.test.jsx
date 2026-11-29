@@ -84,3 +84,32 @@ it('explains an origin rejection without blaming or clearing the entered credent
   expect(screen.getByLabelText('Password')).toHaveValue('test-password');
   expect(screen.getByRole('button', { name: 'Save & open workspace' })).toBeDisabled();
 });
+
+it('requires a fresh test after renaming and blocks names above the server UTF-8 byte limit', async () => {
+  const store = new SessionStore();
+
+  store.Add({ Name: 'saved', BackEnd: 'dev', UserName: 'alice', Endpoints: [] });
+
+  const user = userEvent.setup();
+
+  render(
+    <MemoryRouter initialEntries={['/connection/new?edit=saved']}>
+      <NewConnection />
+    </MemoryRouter>,
+  );
+
+  await user.type(screen.getByLabelText('Password'), 'fresh-secret');
+  await user.click(screen.getByRole('button', { name: 'Test & diagnose' }));
+  expect(await screen.findByText(/Authentication succeeded in/)).toBeInTheDocument();
+  await user.type(screen.getByLabelText(/Profile name/), ' renamed');
+  expect(screen.getByRole('button', { name: 'Save & open workspace' })).toBeDisabled();
+  await user.clear(screen.getByLabelText(/Profile name/));
+  await user.type(screen.getByLabelText(/Profile name/), '日'.repeat(171));
+
+  expect(
+    screen.getByText('Use a non-empty profile name of at most 512 UTF-8 bytes.'),
+  ).toBeInTheDocument();
+
+  expect(screen.getByRole('button', { name: 'Test & diagnose' })).toBeDisabled();
+  expect(testConnection).toHaveBeenCalledTimes(1);
+});

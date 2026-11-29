@@ -3,6 +3,18 @@ const credentials = new Map();
 const remembered = new Map();
 const testedSessions = new Map();
 
+export function isValidProfileName(name) {
+  if (typeof name !== 'string' || !name.trim()) {
+    return false;
+  }
+
+  const bytes = new TextEncoder().encode(name);
+
+  return (
+    bytes.length <= 512 && new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes) === name
+  );
+}
+
 export function invalidateRemembered(id) {
   remembered.delete(id);
 
@@ -44,6 +56,7 @@ const metadata = (session) => {
     Endpoints: session.Endpoints,
     UserName: session.UserName,
     isActive: Boolean(session.isActive),
+    ...(session.RecoveredProfile ? { RecoveredProfile: true } : {}),
     ...(typeof session.SessionID === 'string'
       ? { SessionID: session.SessionID, ExpiresAt: session.ExpiresAt }
       : {}),
@@ -91,20 +104,49 @@ class SessionStore {
         return {};
       }
 
+      const entries = Object.entries(data).filter(([name, session]) => {
+        return (
+          session &&
+          typeof session === 'object' &&
+          session.Name === name &&
+          typeof session.BackEnd === 'string' &&
+          typeof session.UserName === 'string'
+        );
+      });
+      const names = new Set(
+        entries.map(([name]) => {
+          return name;
+        }),
+      );
+      let repaired = false;
       const profiles = Object.fromEntries(
-        Object.entries(data)
-          .filter(([name, session]) => {
-            return (
-              session &&
-              typeof session === 'object' &&
-              session.Name === name &&
-              typeof session.BackEnd === 'string' &&
-              typeof session.UserName === 'string'
-            );
-          })
-          .map(([name, session]) => {
-            return [name, metadata(session)];
-          }),
+        entries.map(([name, session]) => {
+          const profile = metadata(session);
+
+          if (!isValidProfileName(name)) {
+            let replacement = 'Recovered connection';
+            let suffix = 2;
+
+            while (names.has(replacement)) {
+              replacement = `Recovered connection ${suffix++}`;
+            }
+
+            names.add(replacement);
+            credentials.delete(replacement);
+            testedSessions.delete(replacement);
+            credentials.delete(name);
+            testedSessions.delete(name);
+            remembered.delete(profile.SessionID);
+            profile.Name = replacement;
+            profile.isActive = false;
+            profile.RecoveredProfile = true;
+            delete profile.SessionID;
+            delete profile.ExpiresAt;
+            repaired = true;
+          }
+
+          return [profile.Name, profile];
+        }),
       );
 
       if (
@@ -118,6 +160,8 @@ class SessionStore {
 
         localStorage.setItem(this.key, JSON.stringify(profiles));
         credentials.clear();
+      } else if (repaired) {
+        localStorage.setItem(this.key, JSON.stringify(profiles));
       }
 
       return profiles;
@@ -173,8 +217,14 @@ class SessionStore {
   }
 
   Add(session) {
-    if (!session.Name?.trim() || !session.BackEnd || typeof session.UserName !== 'string') {
-      throw new Error('A connection name, backend, and username are required.');
+    if (
+      !isValidProfileName(session.Name) ||
+      !session.BackEnd ||
+      typeof session.UserName !== 'string'
+    ) {
+      throw new Error(
+        'A non-empty profile name of at most 512 UTF-8 bytes, backend, and username are required.',
+      );
     }
 
     const cookie = testedSessions.get(session.Name);

@@ -2,6 +2,7 @@ package access
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -21,12 +22,16 @@ func (jh *Handler) Authenticate(rw http.ResponseWriter, r *http.Request) {
 		decoder := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 16384))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&options); err != nil {
-			http.Error(rw, "invalid authentication options", http.StatusBadRequest)
+			httpresponse.WriteError(rw, http.StatusBadRequest, "invalid_auth_options", "provide a valid authentication options object")
+			return
+		}
+		if err := decoder.Decode(&struct{}{}); err != io.EOF {
+			httpresponse.WriteError(rw, http.StatusBadRequest, "invalid_auth_options", "provide exactly one authentication options object")
 			return
 		}
 	}
 	if options.Remember && (strings.TrimSpace(options.Profile) == "" || len(options.Profile) > 512) {
-		http.Error(rw, "a profile name of at most 512 bytes is required", http.StatusBadRequest)
+		httpresponse.WriteError(rw, http.StatusBadRequest, "invalid_profile", "remembered login requires a non-empty profile name of at most 512 UTF-8 bytes; edit or repair the saved connection")
 		return
 	}
 
@@ -67,12 +72,12 @@ func (jh *Handler) Authenticate(rw http.ResponseWriter, r *http.Request) {
 			response.RememberMessage = "Remembered login requires HTTPS. This connection lasts only until the page closes or reloads."
 		} else {
 			if !jh.Sessions.OriginAllowed(r) {
-				http.Error(rw, "same browser origin required for remembered login", http.StatusForbidden)
+				httpresponse.WriteError(rw, http.StatusForbidden, "invalid_origin", "same browser origin required for remembered login")
 				return
 			}
 			info, err := jh.Sessions.Issue(rw, r, browsersession.Credentials{Profile: options.Profile, Backend: requestMeta.Backend.Name(), User: requestMeta.User, Password: requestMeta.Pass})
 			if err != nil {
-				http.Error(rw, "could not create remembered session; disconnect an unused session or retry later", http.StatusTooManyRequests)
+				httpresponse.WriteError(rw, http.StatusTooManyRequests, "session_unavailable", "could not create remembered session; disconnect an unused session or retry later")
 				return
 			}
 			response.Session = &info

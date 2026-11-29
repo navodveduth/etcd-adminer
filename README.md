@@ -558,6 +558,20 @@ samples, not a browser benchmark or multi-node production performance guarantee.
 Saved browser profiles contain metadata only. Passwords are never placed in
 localStorage, sessionStorage, URLs or cookies; legacy stored passwords are scrubbed.
 
+Legacy profiles with blank, overlong or invalid-Unicode names are repaired to a
+unique **Recovered connection** label automatically. Backend, username and endpoints
+are retained, but cached login references are cleared and fresh authentication is
+required. Profile names must be non-empty and at most 512 UTF-8 bytes, matching
+the server's remembered-login validation. Successful authentication clears the
+repair notice. No password is recovered from browser storage.
+
+The authentication dialog also offers **Edit / repair connection** for correcting
+a stale backend or username without deleting and recreating the saved profile.
+Adminer does not silently select a different backend, delete profiles for invalid
+passwords or network/server failures, or retry writes after reauthentication.
+Unknown-backend, invalid-profile, session-capacity, Origin and timeout errors are
+reported separately instead of all appearing as a generic network failure.
+
 Browser logins are **remembered for 7 days automatically** where cookie sessions
 are enabled; no checkbox is required. After verifying the supplied etcd
 credentials, Adminer retains them in server memory and issues an opaque,

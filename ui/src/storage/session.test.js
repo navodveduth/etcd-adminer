@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Session, SessionStore, recordAuthentication } from './session';
+import { Session, SessionStore, recordAuthentication, isValidProfileName } from './session';
 
 describe('SessionStore', () => {
   it('tolerates empty, corrupt, and invalid saved profiles', () => {
@@ -152,5 +152,75 @@ describe('SessionStore', () => {
     expect(store.Get('saved').Authenticated).toBe(true);
     store.RestoreRemembered([{ ...info, expiresAt: new Date(Date.now() - 1).toISOString() }]);
     expect(store.GetActiveSession()).toBeUndefined();
+  });
+
+  it('repairs blank and overlong legacy names without losing connection metadata or another profile', () => {
+    localStorage.setItem(
+      'sessions',
+      JSON.stringify({
+        '': {
+          Name: '',
+          BackEnd: 'DEV',
+          UserName: 'driver-writer',
+          Endpoints: ['http://dev:2379'],
+          SessionID: 'stale',
+          isActive: true,
+        },
+        'Recovered connection': {
+          Name: 'Recovered connection',
+          BackEnd: 'PROD',
+          UserName: 'bob',
+          Endpoints: ['https://prod:2379'],
+        },
+        ['x'.repeat(513)]: {
+          Name: 'x'.repeat(513),
+          BackEnd: 'STAGE',
+          UserName: 'alice',
+          Endpoints: [],
+        },
+      }),
+    );
+
+    const store = new SessionStore();
+    const profiles = store.GetAll();
+
+    expect(profiles['Recovered connection']).toMatchObject({ BackEnd: 'PROD', UserName: 'bob' });
+
+    expect(profiles['Recovered connection 2']).toMatchObject({
+      BackEnd: 'DEV',
+      UserName: 'driver-writer',
+      Endpoints: ['http://dev:2379'],
+      RecoveredProfile: true,
+      Authenticated: false,
+      isActive: false,
+    });
+
+    expect(profiles['Recovered connection 2']).not.toHaveProperty('SessionID');
+
+    expect(profiles['Recovered connection 3']).toMatchObject({
+      BackEnd: 'STAGE',
+      UserName: 'alice',
+      Authenticated: false,
+    });
+
+    expect(store.GetAll()).toEqual(profiles);
+    expect(Object.hasOwn(JSON.parse(localStorage.getItem('sessions')), '')).toBe(false);
+    expect(store.GetActiveSession()).toBeUndefined();
+  });
+
+  it('uses UTF-8 byte bounds for profile names and rejects new invalid names before saving', () => {
+    expect(isValidProfileName('a'.repeat(512))).toBe(true);
+    expect(isValidProfileName('日'.repeat(170))).toBe(true);
+    expect(isValidProfileName('日'.repeat(171))).toBe(false);
+    expect(isValidProfileName('  ')).toBe(false);
+    expect(isValidProfileName('\uD800')).toBe(false);
+
+    const store = new SessionStore();
+
+    expect(() => {
+      store.Add(new Session('', 'DEV', [], 'alice', 'secret'));
+    }).toThrow('512 UTF-8 bytes');
+
+    expect(store.GetAll()).toEqual({});
   });
 });

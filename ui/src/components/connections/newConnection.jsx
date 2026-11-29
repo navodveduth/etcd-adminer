@@ -18,7 +18,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { CopyValue, PageHeader, Section } from '../shared/page';
 import ConfirmationDialog from '../dialogs/confirmationDialog';
-import { SessionStore, Session } from '../../storage/session';
+import { SessionStore, Session, isValidProfileName } from '../../storage/session';
 import DataService from '../../data/service';
 import { connectionErrorMessage } from './errorMessage';
 import { useRememberSessions } from '../../data/context';
@@ -83,7 +83,7 @@ export default function NewConnection({ forceRefreshNav }) {
   };
 
   const test = async () => {
-    if (busy) {
+    if (busy || !isValidProfileName(name.trim())) {
       return;
     }
 
@@ -137,7 +137,7 @@ export default function NewConnection({ forceRefreshNav }) {
   };
 
   const save = async (confirmed = false) => {
-    if (!tested || busy || !name.trim()) {
+    if (!tested || busy || !isValidProfileName(name.trim())) {
       return;
     }
 
@@ -196,6 +196,7 @@ export default function NewConnection({ forceRefreshNav }) {
   };
 
   const duplicate = Boolean(name.trim() && name.trim() !== editing && store.Get(name.trim()));
+  const invalidName = Boolean(name && !isValidProfileName(name.trim()));
   const selected = clusters.find((item) => {
     return item.name === backend;
   });
@@ -236,17 +237,17 @@ export default function NewConnection({ forceRefreshNav }) {
             <TextField
               label="Profile name"
               value={name}
-              onChange={(event) => {
-                return setName(event.target.value);
-              }}
+              onChange={change(setName)}
               disabled={busy}
               autoFocus
               required
-              error={duplicate}
+              error={duplicate || invalidName}
               helperText={
-                duplicate
-                  ? 'This profile name already exists. Choose another name.'
-                  : 'A short label to identify this workspace.'
+                invalidName
+                  ? 'Use a non-empty profile name of at most 512 UTF-8 bytes.'
+                  : duplicate
+                    ? 'This profile name already exists. Choose another name.'
+                    : 'A short label to identify this workspace.'
               }
             />
             <TextField
@@ -340,7 +341,7 @@ export default function NewConnection({ forceRefreshNav }) {
               <Button
                 type="button"
                 variant="outlined"
-                disabled={busy || !backend || !username || !name.trim()}
+                disabled={busy || !backend || !username || !isValidProfileName(name.trim())}
                 onClick={test}
               >
                 {busy ? 'Testing…' : 'Test & diagnose'}
@@ -348,7 +349,7 @@ export default function NewConnection({ forceRefreshNav }) {
               <Button
                 type="submit"
                 variant="contained"
-                disabled={!tested || busy || !name.trim() || duplicate}
+                disabled={!tested || busy || !isValidProfileName(name.trim()) || duplicate}
               >
                 Save & open workspace
               </Button>

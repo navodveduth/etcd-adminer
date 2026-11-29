@@ -1,12 +1,16 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import Connection from './connection';
 import { SessionStore } from '../../storage/session';
 
 const { authenticate } = vi.hoisted(() => {
   return { authenticate: vi.fn() };
+});
+
+beforeEach(() => {
+  authenticate.mockReset().mockResolvedValue(true);
 });
 
 vi.mock('../../data/service', () => {
@@ -127,4 +131,120 @@ it('shows searchable profile cards with a safe actions menu', async () => {
   await user.type(screen.getByLabelText('Search connections'), 'bob');
   expect(screen.queryByRole('article', { name: 'Development' })).not.toBeInTheDocument();
   expect(screen.getByRole('article', { name: 'Production' })).toBeInTheDocument();
+});
+
+it('automatically recovers an unnamed legacy profile and reauthenticates it without deleting connection details', async () => {
+  localStorage.setItem(
+    'sessions',
+    JSON.stringify({
+      '': {
+        Name: '',
+        BackEnd: 'DEV-ETCD',
+        UserName: 'driver-writer',
+        Endpoints: ['http://dev:2379'],
+        isActive: true,
+      },
+    }),
+  );
+
+  const user = userEvent.setup();
+
+  render(
+    <MemoryRouter>
+      <Connection />
+    </MemoryRouter>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Open workspace' }));
+  expect(await screen.findByText(/repaired automatically/)).toBeInTheDocument();
+  expect(screen.getByLabelText('Username')).toHaveValue('driver-writer');
+  await user.type(screen.getByLabelText('Password'), 'fresh-secret');
+  await user.click(screen.getByRole('button', { name: 'Authenticate', exact: true }));
+
+  await waitFor(() => {
+    expect(new SessionStore().GetActiveSession()?.Name).toBe('Recovered connection');
+  });
+
+  expect(authenticate).toHaveBeenCalledWith(
+    'driver-writer',
+    'fresh-secret',
+    'DEV-ETCD',
+    expect.any(AbortSignal),
+    { profile: 'Recovered connection', remember: true },
+  );
+
+  expect(new SessionStore().Get('Recovered connection')).not.toHaveProperty('RecoveredProfile');
+  expect(localStorage.getItem('sessions')).not.toContain('fresh-secret');
+});
+
+it('keeps profiles on backend failures and offers a repair path instead of deleting or silently retargeting them', async () => {
+  const store = new SessionStore();
+
+  store.Add({
+    Name: 'kept',
+    BackEnd: 'missing-backend',
+    UserName: 'alice',
+    Endpoints: ['https://old:2379'],
+  });
+
+  authenticate.mockRejectedValue({ response: { status: 400, data: { code: 'invalid_backend' } } });
+
+  const user = userEvent.setup();
+
+  render(
+    <MemoryRouter>
+      <Connection />
+    </MemoryRouter>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Open workspace' }));
+  await user.type(screen.getByLabelText('Password'), 'fresh-secret');
+  await user.click(screen.getByRole('button', { name: 'Authenticate', exact: true }));
+  expect(await screen.findByText(/will not switch environments automatically/)).toBeInTheDocument();
+
+  expect(screen.getByRole('link', { name: 'Edit / repair connection' })).toHaveAttribute(
+    'href',
+    '/connection/new?edit=kept',
+  );
+
+  expect(store.Get('kept')).toMatchObject({
+    BackEnd: 'missing-backend',
+    UserName: 'alice',
+    Endpoints: ['https://old:2379'],
+  });
+
+  expect(authenticate).toHaveBeenCalledTimes(1);
+});
+
+it('does not erase a saved connection for timeouts or a rejected password', async () => {
+  const store = new SessionStore();
+
+  store.Add({ Name: 'kept', BackEnd: 'dev', UserName: 'alice', Endpoints: [] });
+
+  authenticate
+    .mockRejectedValueOnce({ response: { status: 504, data: { code: 'timeout' } } })
+    .mockResolvedValueOnce(false);
+
+  const user = userEvent.setup();
+
+  render(
+    <MemoryRouter>
+      <Connection />
+    </MemoryRouter>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Open workspace' }));
+  await user.type(screen.getByLabelText('Password'), 'try-again');
+  await user.click(screen.getByRole('button', { name: 'Authenticate', exact: true }));
+  expect(await screen.findByText(/not an invalid-password response/)).toBeInTheDocument();
+  expect(store.Get('kept')).toBeDefined();
+  await user.click(screen.getByRole('button', { name: 'Authenticate', exact: true }));
+
+  expect(
+    await screen.findByText(
+      'Authentication failed. Check the username and password for this backend.',
+    ),
+  ).toBeInTheDocument();
+
+  expect(store.Get('kept')).toBeDefined();
 });

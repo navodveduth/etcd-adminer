@@ -293,6 +293,13 @@ export default function Connection({ onSessionChange, initialProfile }) {
                 {error}
               </Alert>
             )}
+            {pending?.RecoveredProfile && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                This legacy profile had an invalid connection name and was repaired automatically.
+                Its backend, username and endpoints were kept. Enter your password to authenticate
+                again—there is no need to delete the connection.
+              </Alert>
+            )}
             <TextField
               label="Username"
               name="username"
@@ -339,7 +346,15 @@ export default function Connection({ onSessionChange, initialProfile }) {
               this backend and username.
             </Typography>
           </DialogContent>
-          <DialogActions>
+          <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <Button
+              component={Link}
+              to={`/connection/new?edit=${encodeURIComponent(pending?.Name ?? '')}`}
+              disabled={connecting}
+              onClick={cancel}
+            >
+              Edit / repair connection
+            </Button>
             <Button onClick={cancel}>{connecting ? 'Cancel request' : 'Cancel'}</Button>
             <Button variant="contained" type="submit" disabled={connecting}>
               {connecting ? 'Authenticating…' : 'Authenticate'}

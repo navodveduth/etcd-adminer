@@ -180,6 +180,40 @@ describe('DataService', () => {
     await expect(service.TestConnection('alice', 'bad', 'test')).resolves.toBe(false);
   });
 
+  it('reauthenticates with freshly entered credentials, never a stale saved connection reference', async () => {
+    const stale = new DataService({
+      GetActiveSession: () => {
+        return {
+          Name: 'saved',
+          BackEnd: 'test',
+          UserName: 'alice',
+          SessionID: 'stale-reference',
+          Authenticated: true,
+        };
+      },
+    });
+    const signal = new AbortController().signal;
+
+    api.post.mockResolvedValue({ data: { authenticated: true } });
+
+    await expect(
+      stale.TestConnection('alice', 'fresh-secret', 'test', signal, {
+        profile: 'saved',
+        remember: true,
+      }),
+    ).resolves.toBe(true);
+
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/auth',
+      { profile: 'saved', remember: true },
+      {
+        auth: { username: 'alice', password: 'fresh-secret' },
+        headers: { 'X-Backend': 'test' },
+        signal,
+      },
+    );
+  });
+
   it('passes raw keys through params and role names through JSON', async () => {
     api.get.mockResolvedValue({ data: {} });
     await service.FetchKey('a?&#% /日本語');

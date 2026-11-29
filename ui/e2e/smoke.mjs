@@ -1147,6 +1147,59 @@ try {
   );
   assert.equal(await reopened.getByLabel('Password', { exact: true }).inputValue(), '');
   await reopenedContext.close();
+  // A legacy empty profile name used to fail remembered login with a generic
+  // transport message. Repair metadata in place and require fresh credentials.
+  const repairContext = await browser.newContext({ viewport: { width: 375, height: 900 } });
+  const repairPage = await repairContext.newPage();
+  repairPage.on('pageerror', (error) => errors.push(error.message));
+  await repairContext.route('**/api/**', handleAPI);
+  await repairPage.addInitScript(() => {
+    localStorage.setItem(
+      'sessions',
+      JSON.stringify({
+        '': {
+          Name: '',
+          BackEnd: 'dev',
+          UserName: 'alice',
+          Endpoints: ['http://dev:2379'],
+          SessionID: 'stale-reference',
+          isActive: true,
+        },
+        Other: {
+          Name: 'Other',
+          BackEnd: 'prod',
+          UserName: 'bob',
+          Endpoints: ['https://prod:2379'],
+        },
+      }),
+    );
+  });
+  await repairPage.goto('http://127.0.0.1:4174');
+  const recoveredCard = repairPage.getByRole('article', {
+    name: 'Recovered connection',
+    exact: true,
+  });
+  await recoveredCard.getByRole('button', { name: 'Open workspace', exact: true }).click();
+  await repairPage.getByText(/repaired automatically/).waitFor();
+  assert.equal(await repairPage.getByLabel('Username', { exact: true }).inputValue(), 'alice');
+  assert.equal(
+    await repairPage.getByRole('link', { name: 'Edit / repair connection' }).getAttribute('href'),
+    '/connection/new?edit=Recovered%20connection',
+  );
+  assert.ok(
+    await repairPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+    'Reauthentication repair dialog must fit mobile widths',
+  );
+  await repairPage.getByLabel('Password', { exact: true }).fill('fresh-recovery-demo');
+  await repairPage.getByRole('button', { name: 'Authenticate', exact: true }).click();
+  await repairPage.getByRole('heading', { name: 'Key browser', exact: true }).waitFor();
+  const repaired = await repairPage.evaluate(() => localStorage.getItem('sessions'));
+  assert.ok(!repaired.includes('fresh-recovery-demo'));
+  assert.ok(!Object.hasOwn(JSON.parse(repaired), ''));
+  assert.equal(JSON.parse(repaired).Other.BackEnd, 'prod');
+  assert.equal(JSON.parse(repaired)['Recovered connection'].BackEnd, 'dev');
+  assert.equal(JSON.parse(repaired)['Recovered connection'].UserName, 'alice');
+  await repairContext.close();
   assert.equal(errors.length, 0, errors.join('\n'));
   assert.ok(
     requests.some((request) => request.path.endsWith('/renew') && request.backend === 'dev'),
