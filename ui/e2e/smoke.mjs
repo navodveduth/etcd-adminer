@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const server = spawn(
@@ -343,6 +343,9 @@ try {
         return json({ id: '123', ttl: 60 });
       case '/api/v1/transfer/batch': {
         const body = request.postDataJSON();
+        const plainImport = body.records.every((record) =>
+          Buffer.from(record.keyBase64, 'base64').toString().startsWith('/import-fixture/'),
+        );
         if (copyingFolder) {
           assert.equal(body.policy, 'create');
           assert.equal(body.operation, 'import');
@@ -355,11 +358,11 @@ try {
         }
         return json({
           applied: !body.dryRun,
-          existing: copyingFolder ? 0 : 1,
+          existing: copyingFolder || plainImport ? 0 : 1,
           revision: '42',
           records: body.records.map((record) => ({
             ...record,
-            expectedRevision: copyingFolder ? '0' : '40',
+            expectedRevision: copyingFolder || plainImport ? '0' : '40',
           })),
         });
       }
@@ -708,6 +711,56 @@ try {
   assert.equal(copiedFolderBatches, 2, 'Copy must apply both bounded pages');
   await folderDialog.getByRole('button', { name: 'Done', exact: true }).click();
   copyingFolder = false;
+  await navigate('Import / export');
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Export prefix (blank = all readable keys)', { exact: true }).fill('/app/');
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export all under this prefix', exact: true }).click();
+  const download = await downloadPromise;
+  const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
+  assert.deepEqual(exported, {
+    version: 1,
+    revision: '40',
+    records: [
+      { key: '/app/a', value: 'exact original value' },
+      { key: '/app/nested/b', value: 'exact original value' },
+    ],
+  });
+  await page.getByText(/2 records downloaded in one file/).waitFor();
+  await page.getByRole('tab', { name: 'Import', exact: true }).click();
+  const importRecords = Array.from({ length: 101 }, (_, index) => ({
+    key: `/import-fixture/${index}`,
+    value: `plain value ${index}\n日本語`,
+  }));
+  await page
+    .getByRole('region', { name: 'transfer page', exact: true })
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: 'plain-import.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(importRecords)),
+    });
+  await page.getByText(/101 exact keys selected/).waitFor();
+  const writesBeforeImport = requests.filter(
+    (r) => r.path === '/api/v1/transfer/batch' && r.method === 'POST',
+  ).length;
+  await page.getByRole('button', { name: 'Validate & preview', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply 3 batches', exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole('button', { name: 'Apply 3 batches', exact: true }).isDisabled(),
+    true,
+  );
+  await page.getByLabel('Type IMPORT 101 to confirm', { exact: true }).fill('IMPORT 101');
+  await page.getByRole('button', { name: 'Apply 3 batches', exact: true }).click();
+  await page
+    .getByText(/All 101 operations confirmed committed in 3 separate atomic batches/)
+    .waitFor();
+  assert.equal(
+    requests.filter((r) => r.path === '/api/v1/transfer/batch' && r.method === 'POST').length -
+      writesBeforeImport,
+    6,
+  );
+  await navigate('Keys');
   await page.getByRole('tab', { name: 'List', exact: true }).click();
   // 720px also checks the layout viewport equivalent of a 1440px browser at 200% zoom.
   for (const width of [375, 720, 768, 1280, 1440, 1920]) {

@@ -20,7 +20,8 @@ import {
   Tab,
 } from '@mui/material';
 import { useDataService } from '../../data/context';
-import { displayKey, encodeKey, parseTransfer } from '../../data/transfer';
+import { displayKey, encodeKey, parseTransfer, TRANSFER_MAX_FILE_BYTES } from '../../data/transfer';
+import { applyTransfer, exportAllRecords, previewTransfer } from '../../data/transferWorkflow';
 import { useReadOnly } from '../../readOnly';
 import { useWorkspaceActivity } from '../../data/activity';
 import { DataTable, PageHeader, ReadOnlyNotice, Section } from '../shared/page';
@@ -38,16 +39,18 @@ export default function Transfer() {
   });
   const [policy, setPolicy] = useState('create');
   const [preview, setPreview] = useState(null);
+  const [previewPage, setPreviewPage] = useState(0);
   const [confirmation, setConfirmation] = useState('');
   const [prefix, setPrefix] = useState('');
-  const [cursor, setCursor] = useState('');
-  const [pageNumber, setPageNumber] = useState(1);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  const [progress, setProgress] = useState('');
 
   useWorkspaceActivity('transfer', busy ? 'Transfer in progress' : '');
 
   const controller = useRef(null);
+  const phase = useRef('');
+  const confirmed = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -83,11 +86,12 @@ export default function Transfer() {
 
   const invalidate = () => {
     setPreview(null);
+    setPreviewPage(0);
     setConfirmation('');
     setMessage(null);
   };
 
-  const run = async (action) => {
+  const run = async (action, kind = 'preview') => {
     if (busy) {
       return;
     }
@@ -95,8 +99,11 @@ export default function Transfer() {
     const abort = new AbortController();
 
     controller.current = abort;
+    phase.current = kind;
+    confirmed.current = 0;
     setBusy(true);
     setMessage(null);
+    setProgress('');
 
     try {
       await action(abort.signal);
@@ -117,6 +124,10 @@ export default function Transfer() {
       if (!abort.signal.aborted) {
         setBusy(false);
       }
+
+      if (controller.current === abort) {
+        controller.current = null;
+      }
     }
   };
 
@@ -127,7 +138,10 @@ export default function Transfer() {
 
     setMessage({
       severity: 'warning',
-      text: 'Request cancelled. An already submitted transaction may have committed. Inspect the keys and preview again; do not blindly retry.',
+      text:
+        phase.current === 'apply'
+          ? `Request cancelled. ${confirmed.current} operations confirmed committed; an in-flight batch may also have committed. No later batches will be submitted. Inspect keys and preview again before retrying.`
+          : 'Request cancelled. No keys were changed and no incomplete export file was downloaded.',
     });
   };
 
@@ -137,7 +151,7 @@ export default function Transfer() {
     <Stack spacing={3}>
       <PageHeader
         title="Import, export & bulk delete"
-        description="Download readable keys or validate a bounded batch before changing data. Each applied batch is atomic; multiple files are not one transaction."
+        description="Export a whole readable prefix in one file or preview an import. Each applied batch is atomic; a large import is not one transaction."
       />
       {readOnly && (
         <ReadOnlyNotice message="View only. Export is available; importing and deleting keys are disabled." />
@@ -161,9 +175,9 @@ export default function Transfer() {
         <Tab label="Bulk delete" value="delete" disabled={busy} />
       </Tabs>
       <Alert severity="info">
-        Logical JSON transfer, not a cluster snapshot. Keys and values use base64 to preserve
-        arbitrary bytes. Revisions and lease IDs are not restored. Overwrites preserve an existing
-        key's lease; new keys have no lease.
+        Logical JSON transfer, not a cluster snapshot. Text keys and values use readable strings;
+        binary fields use an explicit base64 fallback. Revisions and lease IDs are not restored.
+        Overwrites preserve an existing key's lease; new keys have no lease.
       </Alert>
       {message && (
         <Alert severity={message.severity} role="status">
@@ -173,6 +187,7 @@ export default function Transfer() {
       {busy && (
         <Stack spacing={1}>
           <LinearProgress aria-label="Transfer in progress" />
+          {progress && <Typography role="status">{progress}</Typography>}
           <Button onClick={cancel}>Cancel request</Button>
         </Stack>
       )}
@@ -188,70 +203,50 @@ export default function Transfer() {
               disabled={busy}
               onChange={(event) => {
                 setPrefix(event.target.value);
-                setCursor('');
-                setPageNumber(1);
+                setMessage(null);
               }}
             />
             <Typography variant="body2">
-              Download up to 20 records / approximately 1 MiB per file. Subsequent pages keep the
-              same snapshot revision. Import one page at a time. Files contain secrets—store them
-              securely.
+              Download all readable keys matching this byte prefix in one JSON file. Pages are
+              fetched automatically at one snapshot revision, up to 10,000 keys / 32 MiB and 1,000
+              pages. Narrow the prefix for larger exports. Use a trailing slash for folder-only
+              matching. Files contain secrets—store them securely.
             </Typography>
             <Button
               variant="outlined"
               disabled={busy}
               onClick={() => {
                 return run(async (signal) => {
-                  const data = await service.ExportPage({ prefix, cursor }, signal);
+                  const data = await exportAllRecords(service, prefix, {
+                    signal,
+                    onProgress: setProgress,
+                  });
 
                   if (signal.aborted) {
                     return;
                   }
 
-                  const blob = new Blob(
-                    [
-                      JSON.stringify(
-                        { version: 1, revision: data.revision, records: data.records },
-                        null,
-                        2,
-                      ),
-                    ],
-                    { type: 'application/json' },
-                  );
+                  const blob = new Blob([data.text], { type: 'application/json' });
                   const url = URL.createObjectURL(blob);
                   const link = document.createElement('a');
 
                   link.href = url;
-                  link.download = `etcd-export-${data.revision}-page-${pageNumber}.json`;
+                  link.download = `etcd-export-${data.revision}.json`;
                   link.click();
 
                   setTimeout(() => {
                     return URL.revokeObjectURL(url);
                   }, 1000);
 
-                  setCursor(data.nextCursor ?? '');
-                  setPageNumber(data.hasMore ? pageNumber + 1 : 1);
-
                   setMessage({
                     severity: 'success',
-                    text: `${data.records.length} records downloaded at revision ${data.revision}. ${data.hasMore ? 'More pages remain; download the next page.' : 'Export complete. Another download starts a new snapshot.'}`,
+                    text: `${data.count} records downloaded in one file at revision ${data.revision}. Export complete (${data.pages} pages fetched automatically).`,
                   });
-                });
+                }, 'export');
               }}
             >
-              {cursor ? `Download next page (${pageNumber})` : 'Download first page'}
+              Export all under this prefix
             </Button>
-            {cursor && (
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setCursor('');
-                  setPageNumber(1);
-                }}
-              >
-                Restart export
-              </Button>
-            )}
           </Stack>
         </Section>
       )}
@@ -292,6 +287,7 @@ export default function Transfer() {
                 <input
                   type="file"
                   accept="application/json,.json"
+                  disabled={busy || readOnly}
                   hidden
                   onChange={async (event) => {
                     const file = event.target.files?.[0];
@@ -304,33 +300,50 @@ export default function Transfer() {
 
                     invalidate();
 
-                    try {
-                      if (file.size > 2 * 1024 * 1024) {
-                        throw new Error('File exceeds 2 MiB.');
+                    setRecords([]);
+
+                    await run(async (signal) => {
+                      if (file.size > TRANSFER_MAX_FILE_BYTES) {
+                        throw new Error('File exceeds 32 MiB.');
                       }
 
-                      setRecords(parseTransfer(await file.text()));
-                    } catch (error) {
-                      setRecords([]);
-                      setMessage({ severity: 'error', text: error.message });
-                    }
+                      const text = await file.text();
+
+                      if (!signal.aborted) {
+                        setRecords(parseTransfer(text));
+                      }
+                    }, 'file');
                   }}
                 />
               </Button>
             </Stack>
             <Typography variant="body2">
-              {records.length} exact keys selected. Maximum 50 per atomic batch. Preview needs read
-              access; mutations also require write access. Larger transfers are separate batches,
-              not globally atomic.
+              {records.length} exact keys selected. Files support up to 10,000 keys / 32 MiB, with
+              values up to 128 KiB each. Preview needs read access; mutations also require write
+              access. Large transfers run sequentially in batches of at most 50 keys / 768 KiB; they
+              stop on the first failure and are not globally atomic.
             </Typography>
+            {task === 'import' && (
+              <Alert severity="info">
+                Use plain strings, for example:{' '}
+                <code>{'[{"key":"/system/common/example","value":"hello"}]'}</code>. Exported
+                version-1 files and legacy keyBase64/valueBase64 records are also accepted.
+                JSON/YAML values must be strings, not nested objects. Each phase is limited to five
+                minutes.
+              </Alert>
+            )}
             <Button
-              disabled={busy || readOnly || !records.length || records.length > 50}
+              disabled={busy || readOnly || !records.length}
               onClick={() => {
                 return run(async (signal) => {
-                  const result = await service.TransferBatch({ ...batch, dryRun: true }, signal);
+                  const result = await previewTransfer(service, batch, {
+                    signal,
+                    onProgress: setProgress,
+                  });
 
                   if (!signal.aborted) {
                     setPreview(result);
+                    setPreviewPage(0);
                     setConfirmation('');
                   }
                 });
@@ -347,7 +360,8 @@ export default function Transfer() {
                     : policy === 'create' && preview.existing
                       ? 'Create-only conflicts: select overwrite and preview again, or change the file.'
                       : 'Review the keys below. Existing values may be replaced.'}{' '}
-                  Preview does not reserve state.
+                  Preview does not reserve state. {preview.batches} atomic batch(es) will be
+                  submitted sequentially.
                 </Alert>
                 <DataTable aria-label="Scrollable transfer preview" sx={{ maxHeight: 300 }}>
                   <Table size="small" aria-label="Transfer preview">
@@ -358,21 +372,54 @@ export default function Transfer() {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {preview.records.map((record) => {
-                        return (
-                          <TableRow key={record.keyBase64}>
-                            <TableCell sx={{ wordBreak: 'break-all' }}>
-                              {displayKey(record.keyBase64)}
-                            </TableCell>
-                            <TableCell>
-                              {record.expectedRevision === '0' ? 'Absent' : record.expectedRevision}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
+                      {preview.records
+                        .slice(previewPage * 100, (previewPage + 1) * 100)
+                        .map((record) => {
+                          return (
+                            <TableRow key={record.keyBase64}>
+                              <TableCell sx={{ wordBreak: 'break-all' }}>
+                                {displayKey(record.keyBase64)}
+                              </TableCell>
+                              <TableCell>
+                                {record.expectedRevision === '0'
+                                  ? 'Absent'
+                                  : record.expectedRevision}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
                     </TableBody>
                   </Table>
                 </DataTable>
+                {preview.records.length > 100 && (
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center">
+                    <Typography variant="body2">
+                      Showing {previewPage * 100 + 1}–
+                      {Math.min((previewPage + 1) * 100, preview.records.length)} of{' '}
+                      {preview.records.length} keys. Confirmation includes all keys.
+                    </Typography>
+                    <Button
+                      disabled={busy || previewPage === 0}
+                      onClick={() => {
+                        setPreviewPage((page) => {
+                          return page - 1;
+                        });
+                      }}
+                    >
+                      Previous preview keys
+                    </Button>
+                    <Button
+                      disabled={busy || (previewPage + 1) * 100 >= preview.records.length}
+                      onClick={() => {
+                        setPreviewPage((page) => {
+                          return page + 1;
+                        });
+                      }}
+                    >
+                      Next preview keys
+                    </Button>
+                  </Stack>
+                )}
                 <TextField
                   label={`Type ${operation.toUpperCase()} ${records.length} to confirm`}
                   value={confirmation}
@@ -392,9 +439,21 @@ export default function Transfer() {
                   }
                   onClick={() => {
                     return run(async (signal) => {
-                      const result = await service.TransferBatch(
-                        { ...batch, dryRun: false, records: preview.records, confirmation },
-                        signal,
+                      const result = await applyTransfer(
+                        service,
+                        { ...batch, records: preview.records },
+                        {
+                          signal,
+                          onProgress: (count) => {
+                            confirmed.current = count;
+
+                            if (!signal.aborted) {
+                              setProgress(
+                                `${count} / ${preview.records.length} operations confirmed committed.`,
+                              );
+                            }
+                          },
+                        },
                       );
 
                       if (!signal.aborted) {
@@ -404,13 +463,18 @@ export default function Transfer() {
 
                         setMessage({
                           severity: 'success',
-                          text: `All ${preview.records.length} operations committed atomically at revision ${result.revision}.`,
+                          text:
+                            result.batches === 1
+                              ? `All ${result.confirmed} operations committed atomically at revision ${result.revision}.`
+                              : `All ${result.confirmed} operations confirmed committed in ${result.batches} separate atomic batches. Last revision: ${result.revision}. The whole transfer was not one transaction.`,
                         });
                       }
-                    });
+                    }, 'apply');
                   }}
                 >
-                  Apply atomic batch
+                  {preview.batches === 1
+                    ? 'Apply atomic batch'
+                    : `Apply ${preview.batches} batches`}
                 </Button>
               </>
             )}

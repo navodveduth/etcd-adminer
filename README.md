@@ -318,17 +318,41 @@ endpoint and permit long-lived responses; `X-Accel-Buffering: no` is sent.
 
 ### Users, roles, and permissions
 
-**Import / export** transfers a version-1 JSON envelope with `records` containing
-`keyBase64` and `valueBase64`. Exports contain only the caller's readable keys,
-at a fixed snapshot revision across signed cursor pages (20 records, about
-1 MiB per page). Download each page separately; compaction requires restarting.
-Values above 128 KiB need external etcd tooling. Files contain secrets.
+**Import / export** supports readable UTF-8 `key` / `value` strings. For example,
+import this JSON array directly, without manually base64-encoding anything:
+
+```json
+[
+  { "key": "/system/common/example", "value": "hello" },
+  { "key": "/system/common/config", "value": "{\"enabled\":true}" }
+]
+```
+
+Version-1 `{ "version": 1, "records": [...] }` envelopes are also accepted,
+including legacy `keyBase64` / `valueBase64` records. Each field must use exactly
+one encoding. JSON/YAML content belongs in a value string, not a nested object;
+values are never implicitly coerced or reformatted. Binary fields fall back to
+the corresponding `keyBase64` or `valueBase64` field without losing bytes.
+
+**Export all under this prefix** downloads one version-1 JSON file containing all
+the caller's readable matching keys. The browser follows signed cursor pages
+automatically (20 records / about 1 MiB each) at one fixed snapshot revision.
+The UI bounds a complete export/import file to 10,000 keys / 32 MiB; export also
+limits pagination to 1,000 pages. Each phase has a five-minute limit. Exports
+use raw byte-prefix matching: add a trailing `/` for folder-only matching.
+Compaction, cursor expiry, cancellation or a size limit discards the incomplete
+export rather than downloading a misleading partial file. Values above 128 KiB
+need external etcd tooling. Files contain secrets—store them securely.
 
 Import and exact-key bulk deletion require a preview, an explicit create-only
 or overwrite policy, and typed `IMPORT N` / `DELETE N` confirmation. Batches
-are limited to 50 unique keys, 1 MiB decoded data, and a 2 MiB JSON request.
+are automatically split into sequential requests of at most 50 unique keys /
+768 KiB decoded data. The API still enforces 50 keys, 1 MiB decoded data, and a
+2 MiB JSON request; its transport uses base64 internally to preserve byte keys.
 Each batch is one revision-checked transaction: any conflict rejects all its
-mutations. Multiple pages/batches are not globally atomic. Existing leases are
+mutations. All batches must be previewed before confirming the whole record count.
+Multiple batches are not globally atomic: failure stops later submissions, reports
+confirmed commits, and requires a fresh preview before retrying. Existing leases are
 preserved on overwrite; new keys are unleased. Source revisions/lease IDs are
 not restored. Cancellation of a submitted transaction does not prove rollback;
 inspect keys and preview again before retrying. List view supports selection
