@@ -73,6 +73,33 @@ func TestInsecureSessionsRequireExplicitOrigin(t *testing.T) {
 	}
 }
 
+func TestAuditConfigurationRequiresPersistentPathAndBoundedSize(t *testing.T) {
+	previous := AppConfig
+	t.Cleanup(func() { AppConfig = previous })
+	for _, tc := range []struct {
+		yaml  string
+		valid bool
+	}{
+		{"audit:\n  enabled: true\n", false},
+		{"audit:\n  enabled: true\n  path: ':memory:'\n", false},
+		{"audit:\n  enabled: true\n  path: audit/audit.sqlite\n  maxSizeMiB: 8\n", false},
+		{"audit:\n  enabled: true\n  path: audit/audit.sqlite\n  maxSizeMiB: 256\n", true},
+	} {
+		directory := t.TempDir()
+		path := filepath.Join(directory, "config.yaml")
+		if err := os.WriteFile(path, []byte(tc.yaml), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Parse(path)
+		if (err == nil) != tc.valid {
+			t.Fatalf("audit configuration: %v", err)
+		}
+		if err == nil && cfg.Audit.Path != filepath.Join(directory, "audit/audit.sqlite") {
+			t.Fatal("audit path not resolved relative to configuration")
+		}
+	}
+}
+
 func TestTLSPathsAreRelativeToConfiguration(t *testing.T) {
 	directory := t.TempDir()
 	path := filepath.Join(directory, "config.yaml")

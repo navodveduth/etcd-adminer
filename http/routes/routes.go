@@ -23,6 +23,7 @@ func Register(router *mux.Router, handler *handlers.Handler, authenticate func(h
 	router.HandleFunc("/api/v1/sessions", handler.Sessions.Logout).Methods(http.MethodDelete)
 	a.handle("/api/auth", handler.Access.Authenticate, http.MethodPost, http.MethodOptions)
 	a.handle("/api/v1/capabilities", handler.Access.Capabilities, http.MethodGet)
+	a.handle("/api/v1/audit", handler.Audit.List, http.MethodGet)
 	a.keys()
 	a.cluster()
 	a.access()

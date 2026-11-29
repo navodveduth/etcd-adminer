@@ -13,6 +13,7 @@ import (
 	"github.com/srimaln91/etcd-adminer/etcd"
 	"github.com/srimaln91/etcd-adminer/http/router"
 	"github.com/srimaln91/etcd-adminer/http/server"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
 	"github.com/srimaln91/etcd-adminer/log"
 )
 
@@ -33,6 +34,15 @@ func Init() error {
 		return fmt.Errorf("logger initialization failed: %w", err)
 	}
 
+	var auditStore *audit.Store
+	if cfg.Audit.Enabled {
+		auditStore, err = audit.Open(cfg.Audit.Path, cfg.Audit.MaxSizeMiB)
+		if err != nil {
+			return fmt.Errorf("audit initialization failed: %w", err)
+		}
+		defer auditStore.Close()
+		logger.Info(context.Background(), "persistent value-free audit enabled; key mutations require a durable intent")
+	}
 	// Register transport configuration without connecting to any cluster.
 	backendProvider := etcd.NewBackendProvider()
 	defer func() {
@@ -63,7 +73,7 @@ func Init() error {
 	}
 
 	// Init Http handler
-	httpHandler, err := router.NewRouter(logger, backendProvider)
+	httpHandler, err := router.NewRouter(logger, backendProvider, auditStore)
 	if err != nil {
 		return fmt.Errorf("router initialization failed: %w", err)
 	}

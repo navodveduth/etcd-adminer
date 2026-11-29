@@ -288,6 +288,7 @@ func TestRBACIntegration(t *testing.T) {
 			t.Fatal("history crossed deletion/recreation boundary")
 		}
 	})
+	t.Run("persistent root-only audit", func(t *testing.T) { testAuditIntegration(t, ctx, admin, provider, logger, password, tlsConfig) })
 	t.Run("RBAC administration and legacy protections", func(t *testing.T) {
 		invoke := func(method, path, user, pass, body string, action http.HandlerFunc, vars map[string]string) *httptest.ResponseRecorder {
 			r := httptest.NewRequest(method, path, strings.NewReader(body))

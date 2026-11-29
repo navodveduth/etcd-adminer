@@ -10,6 +10,13 @@ http:
 logger:
   level: "INFO"
 
+# Enable only with a writable persistent volume at this path. When enabled,
+# audited key writes fail closed if an intent cannot be durably recorded.
+audit:
+  enabled: false
+  path: /var/lib/etcd-adminer/audit/audit.sqlite
+  maxSizeMiB: 256
+
 etcd:
 - name: "LOCAL"
   endpoints:

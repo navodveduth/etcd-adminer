@@ -1,76 +1,52 @@
 package keys
 
 import (
-	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
+	"github.com/srimaln91/etcd-adminer/http/handlers/handlerkit"
 	"github.com/srimaln91/etcd-adminer/http/request"
 	"github.com/srimaln91/etcd-adminer/http/response"
-	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
-func (jh *Handler) DeleteKey(rw http.ResponseWriter, r *http.Request) {
-	requestMeta, ok := request.Meta(r.Context())
+func (jh *Handler) DeleteKey(w http.ResponseWriter, r *http.Request) {
+	var body request.DeleteKeyRequest
+	if err := request.DecodeJSON(w, r, &body); err != nil || body.Key == "" || (body.IsDirectory && strings.Trim(body.Key, "/") == "") {
+		response.WriteError(w, 400, "invalid_request", "a non-empty, non-root deletion target is required")
+		return
+	}
+	client, ctx, cleanup, ok := jh.RequestClient(w, r, false)
 	if !ok {
-		rw.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-
-	client, err := requestMeta.Backend.NewClient(requestMeta.User, requestMeta.Pass)
-	if err != nil {
-		if err == rpctypes.ErrAuthFailed {
-			rw.WriteHeader(http.StatusForbidden)
-			return
+	defer cleanup()
+	target := body.Key
+	action := "key.delete"
+	var options []clientv3.OpOption
+	if body.IsDirectory {
+		action = "prefix.delete"
+		if !strings.HasSuffix(target, "/") {
+			target += "/"
 		}
-
-		rw.WriteHeader(http.StatusInternalServerError)
+		options = []clientv3.OpOption{clientv3.WithPrefix()}
+	}
+	attempt, ok := jh.BeginAudit(w, r, action, []audit.Target{audit.KeyTarget(target, body.IsDirectory)})
+	if !ok {
 		return
 	}
-
-	defer jh.CloseEtcdClient(client)
-
-	reqDataDecoded := request.DeleteKeyRequest{}
-	err = request.DecodeJSON(rw, r, &reqDataDecoded)
-	if err != nil || reqDataDecoded.Key == "" || (reqDataDecoded.IsDirectory && strings.Trim(reqDataDecoded.Key, "/") == "") {
-		response.WriteError(rw, http.StatusBadRequest, "invalid_request", "a non-empty, non-root deletion target is required")
-		return
-	}
-
-	var resp *clientv3.DeleteResponse
-
-	// Delete with a prefix if it is a directory
-	if reqDataDecoded.IsDirectory {
-		prefix := reqDataDecoded.Key
-		if !strings.HasSuffix(prefix, "/") {
-			prefix += "/"
-		}
-		resp, err = client.Delete(r.Context(), prefix, clientv3.WithPrefix())
-	} else {
-		resp, err = client.Delete(r.Context(), reqDataDecoded.Key)
-	}
-
+	result, err := client.Delete(ctx, target, options...)
 	if err != nil {
-		if err == rpctypes.ErrAuthFailed {
-			rw.WriteHeader(http.StatusForbidden)
-			return
-		}
-
-		rw.WriteHeader(http.StatusInternalServerError)
+		jh.FinishAudit(w, r, attempt, handlerkit.AuditFailure(err))
+		response.WriteRPCError(w, err)
 		return
 	}
-
-	responseBytes, err := json.Marshal(response.UpdateKeyResponse{
-		Revision: resp.Header.Revision,
-	})
-
-	if err != nil {
-		rw.WriteHeader(http.StatusInternalServerError)
-		return
+	outcome := "committed"
+	if result.Deleted == 0 {
+		outcome = "no_change"
 	}
-
-	rw.Header().Add("Content-Type", "application/json")
-	rw.WriteHeader(http.StatusOK)
-	rw.Write(responseBytes)
+	jh.FinishAudit(w, r, attempt, audit.Result{Outcome: outcome, Revision: strconv.FormatInt(result.Header.Revision, 10), Affected: strconv.FormatInt(result.Deleted, 10)})
+	response.WriteJSON(w, response.UpdateKeyResponse{Revision: result.Header.Revision})
 }

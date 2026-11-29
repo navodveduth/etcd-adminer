@@ -14,6 +14,7 @@ import { CopyValue, EmptyState, LoadingState, StatusBadge } from '../shared/page
 import ConfirmationDialog from '../dialogs/confirmationDialog';
 import { copyText } from '../../data/clipboard';
 import KeyHistoryDialog from './keyHistoryDialog';
+import { Link } from 'react-router-dom';
 
 const MonacoEditor = lazy(() => import('./monacoEditor'));
 
@@ -251,6 +252,11 @@ export default function EditorComponent({
         >
           History
         </Button>
+        {record && capabilities?.administrator && (
+          <Button size="small" component={Link} to={`/audit?key=${encodeURIComponent(etcdKey)}`}>
+            Audit
+          </Button>
+        )}
         <span>
           <b>Lease:</b> {record?.lease && String(record.lease) !== '0' ? record.lease : 'None'}
         </span>

@@ -8,9 +8,18 @@ function expired(id) {
   invalidateRemembered(id);
   window.dispatchEvent(new CustomEvent('adminer-session-expired', { detail: { id } }));
 }
+function auditWarning(result) {
+  if (result?.headers?.get?.('x-audit-warning') ?? result?.headers?.['x-audit-warning']) {
+    window.dispatchEvent(new Event('adminer-audit-warning'));
+  }
+}
 api.interceptors?.response.use(
-  (result) => result,
+  (result) => {
+    auditWarning(result);
+    return result;
+  },
   (error) => {
+    auditWarning(error.response);
     if (error.response?.status === 401)
       expired(
         error.config?.headers?.get?.('X-Connection-ID') ??
@@ -85,6 +94,8 @@ export default class DataService {
     (await api.get('/api/v1/folders', { ...this.requestConfig(), params, signal })).data;
   GetKeyHistory = async (params, signal) =>
     (await api.get('/api/v1/keys/history', { ...this.requestConfig(), params, signal })).data;
+  GetAudit = async (params, signal) =>
+    (await api.get('/api/v1/audit', { ...this.requestConfig(), params, signal })).data;
 
   GetClusterInfo = async (signal) =>
     (await api.get('/api/clusterinfo', { ...this.requestConfig(), signal })).data;

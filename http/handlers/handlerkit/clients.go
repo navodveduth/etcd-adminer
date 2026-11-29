@@ -10,10 +10,14 @@ import (
 	"github.com/srimaln91/etcd-adminer/etcd"
 	"github.com/srimaln91/etcd-adminer/http/request"
 	"github.com/srimaln91/etcd-adminer/http/response"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
 	"github.com/srimaln91/etcd-adminer/log"
 )
 
-type Clients struct{ Logger log.Logger }
+type Clients struct {
+	Logger log.Logger
+	Audit  *audit.Store
+}
 
 func (clients *Clients) CloseEtcdClient(client *etcd.Client) {
 	if err := client.Close(); err != nil && clients.Logger != nil {

@@ -63,6 +63,45 @@ etcd:
 
 ## How to run
 
+### Persistent audit log (optional)
+
+The Audit log page and `GET /api/v1/audit` require the caller's verified etcd
+**root role**. Auditing is disabled by default. To enable it:
+
+```yaml
+audit:
+  enabled: true
+  path: /var/lib/etcd-adminer/audit/audit.sqlite
+  maxSizeMiB: 256
+```
+
+Mount a writable persistent volume at `/var/lib/etcd-adminer/audit`, owned by
+UID/GID `65532`. Use one replica and a non-overlapping rollout (`Recreate`);
+do not share the SQLite file across pods. The read-only container root remains
+supported with this separate writable mount. Existing deployments need an
+audit-compatible image before adding these configuration fields.
+
+Records contain the authenticated etcd username, key bytes/scope, operation,
+timestamps, revision, direct connected peer and outcome. They never contain key
+values or passwords. Shared accounts cannot identify individual people. Only
+future Adminer key writes/deletes, prefix deletes, import/copy/delete batches
+and explicit lease revocations are covered; other tools, automatic expiry,
+login activity and user/role administration are not captured.
+
+A durable intent is required before submitting an audited mutation; unavailable
+or full storage blocks that mutation. SQLite and etcd cannot commit atomically:
+`pending_or_unknown` or `unknown` is not proof of success or failure. If outcome
+recording fails after an acknowledged commit, the response retains the mutation
+result and includes `X-Audit-Warning`; inspect etcd before retrying.
+
+The configured size limit applies to the SQLite database, not total volume usage;
+allow additional space for WAL and filesystem overhead. Monitor capacity. There
+is no purge endpoint or automatic retention. Back up using a SQLite-consistent
+backup, or stop the application before copying the database and its WAL files.
+Rotate offline by archiving the complete store and starting a new one; retain
+archives securely. Append-only triggers protect normal application writes, not
+against an operator who can modify the database files.
+
 ### Local development cluster
 
 The Compose fixture uses etcd 3.7.4, separate project-scoped volumes per node,

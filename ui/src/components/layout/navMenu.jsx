@@ -7,6 +7,7 @@ import DataObjectIcon from '@mui/icons-material/DataObject';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
 import SensorsIcon from '@mui/icons-material/Sensors';
+import HistoryIcon from '@mui/icons-material/History';
 import { NavLink } from 'react-router-dom';
 import { useContext } from 'react';
 import { useCapabilities, WorkspacePathsContext } from '../../data/context';
@@ -33,6 +34,7 @@ const groups = [
     items: [
       { path: 'users', label: 'Users', icon: PeopleOutlineIcon, admin: true },
       { path: 'roles', label: 'Roles', icon: LayersOutlinedIcon, admin: true },
+      { path: 'audit', label: 'Audit log', icon: HistoryIcon, admin: true },
     ],
   },
 ];
@@ -52,36 +54,38 @@ export default function NavMenu({ workspace = false, onNavigate }) {
             {group.label}
           </Typography>
           <List disablePadding>
-            {group.items.map(({ path, label, icon: Icon, admin }) => (
-              <ListItemButton
-                key={path}
-                component={NavLink}
-                to={paths[`/${path}`] ?? `/${path}`}
-                onClick={onNavigate}
-                title={
-                  workspace && admin && !capabilities?.administrator
-                    ? 'Requires the etcd root role'
-                    : label
-                }
-                disabled={workspace && admin && !capabilities?.administrator}
-                sx={{
-                  borderRadius: 1.5,
-                  py: 1,
-                  mb: 0.25,
-                  '&.active': {
-                    color: 'primary.main',
-                    bgcolor: 'action.selected',
-                    '& .MuiListItemIcon-root': { color: 'primary.main' },
-                    '& .MuiListItemText-primary': { fontWeight: 600 },
-                  },
-                }}
-              >
-                <ListItemIcon sx={{ minWidth: 34 }}>
-                  <Icon fontSize="small" />
-                </ListItemIcon>
-                <ListItemText primary={label} slotProps={{ primary: { variant: 'body2' } }} />
-              </ListItemButton>
-            ))}
+            {group.items
+              .filter(({ path }) => path !== 'audit' || capabilities?.administrator)
+              .map(({ path, label, icon: Icon, admin }) => (
+                <ListItemButton
+                  key={path}
+                  component={NavLink}
+                  to={paths[`/${path}`] ?? `/${path}`}
+                  onClick={onNavigate}
+                  title={
+                    workspace && admin && !capabilities?.administrator
+                      ? 'Requires the etcd root role'
+                      : label
+                  }
+                  disabled={workspace && admin && !capabilities?.administrator}
+                  sx={{
+                    borderRadius: 1.5,
+                    py: 1,
+                    mb: 0.25,
+                    '&.active': {
+                      color: 'primary.main',
+                      bgcolor: 'action.selected',
+                      '& .MuiListItemIcon-root': { color: 'primary.main' },
+                      '& .MuiListItemText-primary': { fontWeight: 600 },
+                    },
+                  }}
+                >
+                  <ListItemIcon sx={{ minWidth: 34 }}>
+                    <Icon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText primary={label} slotProps={{ primary: { variant: 'body2' } }} />
+                </ListItemButton>
+              ))}
           </List>
         </Box>
       ))}

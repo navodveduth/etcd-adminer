@@ -125,6 +125,10 @@ function Shell({ mode, toggleMode }) {
       );
       reconcile();
     };
+    const auditWarning = () =>
+      setNotice(
+        'The audit outcome could not be finalized. A durable intent exists, but the etcd operation may already be committed. Inspect the audit log before retrying.',
+      );
     const changed = (event) => {
       if (event.key !== 'auth-revocation') return;
       try {
@@ -135,9 +139,11 @@ function Shell({ mode, toggleMode }) {
       }
     };
     window.addEventListener('adminer-session-expired', expired);
+    window.addEventListener('adminer-audit-warning', auditWarning);
     window.addEventListener('storage', changed);
     return () => {
       window.removeEventListener('adminer-session-expired', expired);
+      window.removeEventListener('adminer-audit-warning', auditWarning);
       window.removeEventListener('storage', changed);
     };
   }, [store]);

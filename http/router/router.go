@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -10,11 +11,12 @@ import (
 	"github.com/srimaln91/etcd-adminer/http/handlers"
 	"github.com/srimaln91/etcd-adminer/http/middlewares"
 	"github.com/srimaln91/etcd-adminer/http/routes"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
 	"github.com/srimaln91/etcd-adminer/internal/browsersession"
 	"github.com/srimaln91/etcd-adminer/log"
 )
 
-func NewRouter(logger log.Logger, backendProvider *etcd.BackEndProvider) (http.Handler, error) {
+func NewRouter(logger log.Logger, backendProvider *etcd.BackEndProvider, stores ...*audit.Store) (http.Handler, error) {
 
 	publicOrigin := ""
 	readOnly := false
@@ -28,7 +30,14 @@ func NewRouter(logger log.Logger, backendProvider *etcd.BackEndProvider) (http.H
 	if allowInsecureSessions && logger != nil {
 		logger.Warn(context.Background(), "HTTP remembered sessions explicitly enabled; session cookies can be intercepted on unencrypted connections")
 	}
-	requestHandler, err := handlers.NewHTTPHandler(logger, sessions)
+	var auditStore *audit.Store
+	if len(stores) > 0 {
+		auditStore = stores[0]
+	}
+	if config.AppConfig != nil && config.AppConfig.Audit.Enabled && auditStore == nil {
+		return nil, errors.New("enabled audit store was not initialized")
+	}
+	requestHandler, err := handlers.NewHTTPHandlerWithAudit(logger, sessions, auditStore)
 	if err != nil {
 		return nil, err
 	}

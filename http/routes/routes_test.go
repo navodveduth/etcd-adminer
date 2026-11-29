@@ -20,6 +20,7 @@ func TestFeatureRoutesKeepAuthenticationWrapper(t *testing.T) {
 	})
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/v1/cluster/metrics"}, {"GET", "/api/v1/capabilities"},
+		{"GET", "/api/v1/audit"},
 		{"GET", "/api/v1/keys"}, {"GET", "/api/v1/keys/history?key=%2Fa"}, {"GET", "/api/keys?key=%2Fa"}, {"PUT", "/api/keys"}, {"DELETE", "/api/keys"},
 		{"GET", "/api/v1/watch"}, {"POST", "/api/v1/leases"}, {"POST", "/api/v1/leases/1/renew"},
 		{"POST", "/api/v1/transfer/batch"}, {"GET", "/api/v1/transfer/export"},

@@ -8,8 +8,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/gorilla/mux"
+	"github.com/srimaln91/etcd-adminer/http/handlers/handlerkit"
 	"github.com/srimaln91/etcd-adminer/http/request"
 	"github.com/srimaln91/etcd-adminer/http/response"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -92,10 +94,19 @@ func (jh *Handler) Lease(w http.ResponseWriter, r *http.Request) {
 	defer cleanup()
 	switch r.Method {
 	case http.MethodDelete:
-		if _, err := client.Revoke(ctx, id); err != nil {
+		target := audit.KeyTarget(strconv.FormatInt(int64(id), 10), false)
+		target.Scope = "lease"
+		attempt, ok := jh.BeginAudit(w, r, "lease.revoke", []audit.Target{target})
+		if !ok {
+			return
+		}
+		result, err := client.Revoke(ctx, id)
+		if err != nil {
+			jh.FinishAudit(w, r, attempt, handlerkit.AuditFailure(err))
 			response.WriteRPCError(w, err)
 			return
 		}
+		jh.FinishAudit(w, r, attempt, audit.Result{Outcome: "committed", Revision: strconv.FormatInt(result.Header.Revision, 10)})
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodPost:
 		result, err := client.KeepAliveOnce(ctx, id)

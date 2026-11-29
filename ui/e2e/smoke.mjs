@@ -157,6 +157,26 @@ try {
       }
       case '/api/v1/capabilities':
         return json({ administrator: backend === 'dev', read: true, write: backend === 'dev' });
+      case '/api/v1/audit':
+        if (backend !== 'dev') return json({ message: 'Root role required' }, 403);
+        return json({
+          enabled: true,
+          hasMore: false,
+          items: [
+            {
+              id: '1',
+              operationId: 'audit-browser-fixture',
+              time: '2026-11-28T12:00:00Z',
+              user: 'alice',
+              action: 'key.update',
+              outcome: 'committed',
+              revision: '9007199254740993',
+              affected: '1',
+              peer: '192.0.2.10',
+              targets: [{ keyBase64: Buffer.from('/app/a').toString('base64'), scope: 'key' }],
+            },
+          ],
+        });
       case '/api/clusterinfo':
         if (clusterUnavailable) return json({ message: 'Fixture cluster unavailable' }, 503);
         return json({
@@ -471,6 +491,10 @@ try {
     mutationsBeforeHistory,
     'Viewing/copying history must not mutate etcd',
   );
+  await page.getByRole('link', { name: 'Audit log', exact: true }).click();
+  await page.getByText('audit-browser-fixture', { exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Keys', exact: true }).click();
+  await page.getByText('unsaved-development-draft', { exact: true }).waitFor();
   assert.equal(
     await page.getByRole('button', { name: 'Save', exact: true }).isEnabled(),
     true,
@@ -498,6 +522,12 @@ try {
   await page.getByText('unsaved-development-draft', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
   await openProfile('Production');
+  assert.equal(await page.getByRole('link', { name: 'Audit log', exact: true }).count(), 0);
+  assert.equal(
+    requests.filter((request) => request.backend === 'prod' && request.path === '/api/v1/audit')
+      .length,
+    0,
+  );
   await page.getByRole('status').filter({ hasText: 'Subfolders load on expansion' }).waitFor();
   assert.equal(
     requests.filter((request) => request.backend === 'prod' && request.path === '/api/v1/keys')

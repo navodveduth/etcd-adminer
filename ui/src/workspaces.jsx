@@ -29,8 +29,17 @@ const pages = {
   '/users': lazy(() => import('./components/access/userList')),
   '/users/new': lazy(() => import('./components/access/createUser')),
   '/roles': lazy(() => import('./components/access/roles')),
+  '/audit': lazy(() => import('./components/audit/audit')),
 };
-const adminPages = new Set(['/cluster', '/metrics', '/leases', '/users', '/users/new', '/roles']);
+const adminPages = new Set([
+  '/cluster',
+  '/metrics',
+  '/leases',
+  '/users',
+  '/users/new',
+  '/roles',
+  '/audit',
+]);
 
 function WorkspacePaths({ children }) {
   const location = useLocation();

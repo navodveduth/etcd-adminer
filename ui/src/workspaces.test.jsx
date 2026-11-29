@@ -63,6 +63,7 @@ it('isolates connection identity and preserves drafts across page and workspace 
   expect(screen.getByLabelText('Draft for dev')).toHaveValue('unsaved dev');
   expect(screen.getByLabelText('Draft for prod')).toHaveValue('unsaved prod');
   expect(first.getByText('Roles').closest('a')).toHaveAttribute('aria-disabled', 'true');
+  expect(first.queryByRole('link', { name: 'Audit log' })).not.toBeInTheDocument();
   expect(calls.profiles).toContain('dev');
   expect(calls.profiles).toContain('prod');
 });

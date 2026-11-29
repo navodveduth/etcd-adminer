@@ -23,6 +23,11 @@ type Config struct {
 	Logger struct {
 		Level log.Level `yaml:"level"`
 	} `yaml:"logger"`
+	Audit struct {
+		Enabled    bool   `yaml:"enabled"`
+		Path       string `yaml:"path"`
+		MaxSizeMiB int    `yaml:"maxSizeMiB"`
+	} `yaml:"audit"`
 	ETCD []struct {
 		Name           string
 		Endpoints      []string        `yaml:"endpoints"`
@@ -68,6 +73,16 @@ func Parse(path string) (*Config, error) {
 		}
 		return filepath.Join(filepath.Dir(path), value)
 	}
+	if config.Audit.MaxSizeMiB == 0 {
+		config.Audit.MaxSizeMiB = 256
+	}
+	if config.Audit.MaxSizeMiB < 16 || config.Audit.MaxSizeMiB > 16384 {
+		return nil, errors.New("audit.maxSizeMiB must be between 16 and 16384")
+	}
+	if config.Audit.Enabled && (config.Audit.Path == "" || config.Audit.Path == ":memory:") {
+		return nil, errors.New("enabled audit requires a persistent audit.path")
+	}
+	config.Audit.Path = resolvePath(config.Audit.Path)
 	for index := range config.ETCD {
 		tls := &config.ETCD[index].TLS
 		tls.CAFile = resolvePath(tls.CAFile)

@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/srimaln91/etcd-adminer/http/handlers/handlerkit"
 	"github.com/srimaln91/etcd-adminer/http/request"
 	"github.com/srimaln91/etcd-adminer/http/response"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -40,15 +42,26 @@ func (jh *Handler) UpdateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cleanup()
+	action := "key.update"
+	if revision == 0 {
+		action = "key.create"
+	}
+	attempt, ok := jh.BeginAudit(w, r, action, []audit.Target{audit.KeyTarget(body.Key, false)})
+	if !ok {
+		return
+	}
 	result, err := client.Txn(ctx).If(comparison).Then(clientv3.OpPut(body.Key, body.Value, options...)).Commit()
 	if err != nil {
+		jh.FinishAudit(w, r, attempt, handlerkit.AuditFailure(err))
 		response.WriteRPCError(w, err)
 		return
 	}
 	if !result.Succeeded {
+		jh.FinishAudit(w, r, attempt, audit.Result{Outcome: "conflict", Revision: strconv.FormatInt(result.Header.Revision, 10), Affected: "0"})
 		response.WriteError(w, http.StatusConflict, "revision_conflict", "the key changed; reload before saving")
 		return
 	}
+	jh.FinishAudit(w, r, attempt, audit.Result{Outcome: "committed", Revision: strconv.FormatInt(result.Header.Revision, 10), Affected: "1"})
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(response.UpdateKeyResponse{Revision: result.Header.Revision})
 }

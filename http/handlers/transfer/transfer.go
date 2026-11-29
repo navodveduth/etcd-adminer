@@ -7,8 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/srimaln91/etcd-adminer/http/handlers/handlerkit"
 	"github.com/srimaln91/etcd-adminer/http/request"
 	"github.com/srimaln91/etcd-adminer/http/response"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
 	"github.com/srimaln91/etcd-adminer/internal/keyspace"
 	batchops "github.com/srimaln91/etcd-adminer/internal/transfer"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -33,14 +35,34 @@ func (jh *Handler) TransferBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cleanup()
+	var attempt *audit.Attempt
+	if !batch.DryRun {
+		targets := make([]audit.Target, 0, len(batch.Records))
+		for _, record := range batch.Records {
+			targets = append(targets, audit.Target{KeyBase64: record.KeyBase64, Scope: "key"})
+		}
+		action := "keys.delete"
+		if batch.Operation == "import" {
+			action = "keys.import_" + batch.Policy
+		}
+		attempt, ok = jh.BeginAudit(w, r, action, targets)
+		if !ok {
+			return
+		}
+	}
 	result, err := batchops.Execute(ctx, client.KV, batch)
 	if err != nil {
+		jh.FinishAudit(w, r, attempt, handlerkit.AuditFailure(err))
 		response.WriteRPCError(w, err)
 		return
 	}
 	if !batch.DryRun && !result.Applied {
+		jh.FinishAudit(w, r, attempt, audit.Result{Outcome: "conflict", Revision: result.Revision, Affected: "0"})
 		response.WriteError(w, http.StatusConflict, "batch_conflict", "a key changed since preview; no keys in this batch were changed; preview again")
 		return
+	}
+	if !batch.DryRun {
+		jh.FinishAudit(w, r, attempt, audit.Result{Outcome: "committed", Revision: result.Revision})
 	}
 	response.WriteJSON(w, result)
 }

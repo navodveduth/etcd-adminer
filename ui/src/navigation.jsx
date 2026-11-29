@@ -13,6 +13,7 @@ const allowed = new Set([
   '/users',
   '/users/new',
   '/roles',
+  '/audit',
 ]);
 export function workspacePath(path) {
   try {
