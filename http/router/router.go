@@ -2,68 +2,56 @@ package router
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/gorilla/mux"
+	"github.com/srimaln91/etcd-adminer/config"
 	"github.com/srimaln91/etcd-adminer/etcd"
 	"github.com/srimaln91/etcd-adminer/http/handlers"
 	"github.com/srimaln91/etcd-adminer/http/middlewares"
+	"github.com/srimaln91/etcd-adminer/http/routes"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
+	"github.com/srimaln91/etcd-adminer/internal/browsersession"
 	"github.com/srimaln91/etcd-adminer/log"
 )
 
-func NewRouter(logger log.Logger, backendProvider *etcd.BackEndProvider) (http.Handler, error) {
+func NewRouter(logger log.Logger, backendProvider *etcd.BackEndProvider, stores ...*audit.Store) (http.Handler, error) {
 
-	// Init handler
-	requestHandler, err := handlers.NewHTTPHandler(logger)
+	publicOrigin := ""
+	readOnly := false
+	allowInsecureSessions := false
+	if config.AppConfig != nil {
+		publicOrigin = config.AppConfig.HTTP.PublicOrigin
+		readOnly = config.AppConfig.HTTP.ReadOnly
+		allowInsecureSessions = config.AppConfig.HTTP.AllowInsecureSessions
+	}
+	sessions := browsersession.New(publicOrigin, browsersession.Options{AllowInsecureHTTP: allowInsecureSessions})
+	if allowInsecureSessions && logger != nil {
+		logger.Warn(context.Background(), "HTTP remembered sessions explicitly enabled; session cookies can be intercepted on unencrypted connections")
+	}
+	var auditStore *audit.Store
+	if len(stores) > 0 {
+		auditStore = stores[0]
+	}
+	if config.AppConfig != nil && config.AppConfig.Audit.Enabled && auditStore == nil {
+		return nil, errors.New("enabled audit store was not initialized")
+	}
+	requestHandler, err := handlers.NewHTTPHandlerWithAudit(logger, sessions, auditStore)
 	if err != nil {
-		logger.Fatal(context.Background(), err.Error())
+		return nil, err
 	}
 
-	validator := middlewares.NewRequestValidateMiddleware(backendProvider)
+	validator := middlewares.NewRequestValidateMiddleware(backendProvider, sessions)
 
 	r := mux.NewRouter()
-	r.Use(CORS)
+	r.Use(middlewares.SameOrigin(publicOrigin))
+	r.Use(middlewares.ReadOnly(readOnly))
 
-	r.HandleFunc("/api/getconfig", requestHandler.GetConfig).Methods(http.MethodGet, http.MethodOptions)
-	r.Handle("/api/auth", validator.ValidateRequest(requestHandler.Authenticate)).Methods(http.MethodPost, http.MethodOptions)
-
-	r.Handle("/api/keys", validator.ValidateRequest(requestHandler.GetKey)).Methods(http.MethodGet, http.MethodOptions).Queries("key", "")
-	r.Handle("/api/keys", validator.ValidateRequest(requestHandler.GetKeys)).Methods(http.MethodGet, http.MethodOptions)
-	r.Handle("/api/keys", validator.ValidateRequest(requestHandler.UpdateKey)).Methods(http.MethodPut, http.MethodOptions)
-	r.Handle("/api/keys", validator.ValidateRequest(requestHandler.DeleteKey)).Methods(http.MethodDelete, http.MethodOptions)
-
-	r.Handle("/api/directory", validator.ValidateRequest(requestHandler.CreateDirectory)).Methods(http.MethodPost, http.MethodOptions)
-	r.Handle("/api/clusterinfo", validator.ValidateRequest(requestHandler.ClusterInfo)).Methods(http.MethodGet, http.MethodOptions)
-
-	r.Handle("/api/users", validator.ValidateRequest(requestHandler.GetUserList)).Methods(http.MethodGet, http.MethodOptions)
-	r.Handle("/api/users", validator.ValidateRequest(requestHandler.CreateUser)).Methods(http.MethodPost, http.MethodOptions)
-	r.Handle("/api/users/{name}", validator.ValidateRequest(requestHandler.GetUserInfo)).Methods(http.MethodGet, http.MethodOptions)
-	r.Handle("/api/users/{name}", validator.ValidateRequest(requestHandler.DeleteUser)).Methods(http.MethodDelete, http.MethodOptions)
-	r.Handle("/api/users/{name}/role/{role}", validator.ValidateRequest(requestHandler.AssignRole)).Methods(http.MethodPost, http.MethodOptions)
-	r.Handle("/api/users/{name}/role/{role}", validator.ValidateRequest(requestHandler.UnassignRole)).Methods(http.MethodDelete, http.MethodOptions)
-
-	r.Handle("/api/role", validator.ValidateRequest(requestHandler.GetRoles)).Methods(http.MethodGet, http.MethodOptions)
+	routes.Register(r, requestHandler, validator.ValidateRequest)
 
 	spa := spaHandler{staticPath: "static", indexPath: "index.html"}
 	r.PathPrefix("/").Handler(spa)
 
 	return r, nil
-}
-
-func CORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-
-		// Set headers
-		w.Header().Set("Access-Control-Allow-Headers", "*")
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "*")
-
-		if r.Method == "OPTIONS" {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-
-		// Next
-		next.ServeHTTP(w, r)
-	})
 }

@@ -1,106 +1,61 @@
+// Package handlers composes independent HTTP feature handlers. Feature packages
+// depend on handlerkit/request/response, never on this composition package.
 package handlers
 
 import (
-	"context"
-
-	"github.com/srimaln91/etcd-adminer/config"
-	"github.com/srimaln91/etcd-adminer/etcd"
+	"github.com/srimaln91/etcd-adminer/http/handlers/access"
+	audithandler "github.com/srimaln91/etcd-adminer/http/handlers/audit"
+	"github.com/srimaln91/etcd-adminer/http/handlers/cluster"
+	"github.com/srimaln91/etcd-adminer/http/handlers/handlerkit"
+	"github.com/srimaln91/etcd-adminer/http/handlers/keys"
+	"github.com/srimaln91/etcd-adminer/http/handlers/leases"
+	"github.com/srimaln91/etcd-adminer/http/handlers/settings"
+	"github.com/srimaln91/etcd-adminer/http/handlers/transfer"
+	"github.com/srimaln91/etcd-adminer/http/handlers/watch"
+	"github.com/srimaln91/etcd-adminer/internal/audit"
+	"github.com/srimaln91/etcd-adminer/internal/browsersession"
+	"github.com/srimaln91/etcd-adminer/internal/keyspace"
 	"github.com/srimaln91/etcd-adminer/log"
-	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
-type MetaKey string
-
-const META_KEY MetaKey = "meta"
-
-type GenericHandler struct {
-	logger           log.Logger
-	superAdminClient map[string]*etcd.Client
+type Handler struct {
+	Sessions *browsersession.Manager
+	Audit    *audithandler.Handler
+	Access   *access.Handler
+	Cluster  *cluster.Handler
+	Keys     *keys.Handler
+	Leases   *leases.Handler
+	Settings *settings.Handler
+	Transfer *transfer.Handler
+	Watch    *watch.Handler
 }
 
-func NewHTTPHandler(logger log.Logger) (*GenericHandler, error) {
-
-	superAdminClients := make(map[string]*etcd.Client)
-	for _, cluster := range config.AppConfig.ETCD {
-		superAdminClient, err := etcd.NewClient(
-			cluster.Endpoints,
-			etcd.WithAuth(
-				cluster.SuperAdmin.UserName,
-				cluster.SuperAdmin.Password,
-			),
-		)
-
-		if err != nil {
-			return nil, err
-		}
-
-		superAdminClients[cluster.Name] = superAdminClient
-	}
-
-	return &GenericHandler{
-		logger:           logger,
-		superAdminClient: superAdminClients,
-	}, nil
-}
-
-func (jh *GenericHandler) getKeys(ctx context.Context, backend *etcd.BackEnd, user, pass string) (*clientv3.GetResponse, error) {
-
-	client, err := etcd.NewClient(backend.Endpoints(), etcd.WithAuth(user, pass))
+func NewHTTPHandler(logger log.Logger, managers ...*browsersession.Manager) (*Handler, error) {
+	signer, err := keyspace.NewSigner()
 	if err != nil {
 		return nil, err
 	}
-
-	defer jh.closeEtcdClient(client)
-
-	var keys *clientv3.GetResponse
-	if client.Username == "root" {
-		keys, err = client.Get(ctx, "/", clientv3.WithKeysOnly(), clientv3.WithPrefix(), clientv3.WithSort(clientv3.SortByKey, clientv3.SortAscend))
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		resp, err := jh.superAdminClient[backend.Name()].UserGet(ctx, client.Username)
-		if err != nil {
-			return nil, err
-		}
-
-		var permissions = make([]string, 0)
-		for _, role := range resp.Roles {
-			roleResponse, err := jh.superAdminClient[backend.Name()].RoleGet(ctx, role)
-			if err != nil {
-				return nil, err
-			}
-
-			for _, permission := range roleResponse.Perm {
-				permissions = append(permissions, string(permission.Key))
-			}
-		}
-
-		for index, permission := range permissions {
-			if index == 0 {
-				keys, err = client.Get(ctx, permission, clientv3.WithKeysOnly(), clientv3.WithPrefix(), clientv3.WithSort(clientv3.SortByKey, clientv3.SortDescend))
-				if err != nil {
-					return nil, err
-				}
-
-				continue
-			}
-
-			k, err := client.Get(ctx, permission, clientv3.WithKeysOnly(), clientv3.WithPrefix(), clientv3.WithSort(clientv3.SortByKey, clientv3.SortDescend))
-			if err != nil {
-				return nil, err
-			}
-
-			keys.Kvs = append(keys.Kvs, k.Kvs...)
-		}
+	clients := &handlerkit.Clients{Logger: logger}
+	sessions := browsersession.New("")
+	if len(managers) != 0 {
+		sessions = managers[0]
 	}
-
-	return keys, nil
+	return &Handler{
+		Audit:    &audithandler.Handler{Clients: clients},
+		Sessions: sessions,
+		Access:   &access.Handler{Clients: clients, Sessions: sessions}, Cluster: &cluster.Handler{Clients: clients},
+		Keys: &keys.Handler{Clients: clients, Signer: signer}, Leases: &leases.Handler{Clients: clients},
+		Settings: &settings.Handler{Sessions: sessions}, Transfer: &transfer.Handler{Clients: clients, Signer: signer},
+		Watch: &watch.Handler{Clients: clients},
+	}, nil
 }
 
-func (jh *GenericHandler) closeEtcdClient(client *etcd.Client) {
-	err := client.Close()
+func NewHTTPHandlerWithAudit(logger log.Logger, sessions *browsersession.Manager, store *audit.Store) (*Handler, error) {
+	h, err := NewHTTPHandler(logger, sessions)
 	if err != nil {
-		jh.logger.Error(context.TODO(), err.Error())
+		return nil, err
 	}
+	// Every feature shares this request-client policy object.
+	h.Audit.Clients.Audit = store
+	return h, nil
 }

@@ -1,3 +1,16 @@
 .vscode/
-**/node_modules/*
+**/node_modules
 ./vendor/*
+.git
+build
+ui/build
+ui/coverage
+ui/test-results
+ui/playwright-report
+config.yaml
+certs
+secrets
+**/*.pem
+**/*.key
+**/.env*
+coverage.out

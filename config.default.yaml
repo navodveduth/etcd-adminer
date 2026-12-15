@@ -1,15 +1,36 @@
 http:
   port: 8080
+  readOnly: false
+  # NOTE: set true only on a controlled internal/VPN network when HTTPS
+  # cannot be used. Requires an explicit publicOrigin; HTTP cookies can be stolen.
+  allowInsecureSessions: false
+  # Behind an HTTPS reverse proxy, set the exact browser-visible origin, e.g.:
+  # publicOrigin: "https://adminer.example.com"
 
 logger:
-  level: "DEBUG"
+  level: "INFO"
+
+# Enable only with a writable persistent volume at this path. When enabled,
+# audited key writes fail closed if an intent cannot be durably recorded.
+audit:
+  enabled: false
+  path: /var/lib/etcd-adminer/audit/audit.sqlite
+  maxSizeMiB: 256
 
 etcd:
 - name: "LOCAL"
   endpoints:
-    - "0.0.0.0:23791"
-    - "0.0.0.0:23792"
-    - "0.0.0.0:23793"
-  superadmin:
-    username: root
-    password: root@123
+    - "http://127.0.0.1:23791"
+    - "http://127.0.0.1:23792"
+    - "http://127.0.0.1:23793"
+  # No startup credentials or cluster connection are required.
+  # Enter each connection's username/password in the browser.
+  # Optional: prevent changes to externally managed accounts (no passwords):
+  # protectedUsers: [service-admin]
+  # For a TLS backend, use https:// endpoints and configure:
+  # tls:
+  #   enabled: true
+  #   caFile: /run/secrets/etcd-ca.pem
+  #   certFile: /run/secrets/etcd-client.pem
+  #   keyFile: /run/secrets/etcd-client-key.pem
+  #   serverName: etcd.example.com

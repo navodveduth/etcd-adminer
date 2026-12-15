@@ -1,9 +1,9 @@
 package etcd
 
 import (
-	"context"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 type BackEndProvider struct {
@@ -20,25 +20,43 @@ func NewBackendProvider() *BackEndProvider {
 	}
 }
 
-// RegisterBackend registers a new ETCD backend
-func (bp *BackEndProvider) RegisterBackend(name string, endpoints []string, userName, password string) error {
+// RegisterBackend validates and records transport configuration only. It does
+// not create a shared client, dial endpoints, or require startup credentials.
+func (bp *BackEndProvider) RegisterBackend(name string, endpoints []string, options ...func(*Config)) error {
+	if strings.TrimSpace(name) == "" {
+		return errors.New("backend name is required")
+	}
 
-	adminClient, err := NewClient(endpoints)
+	if _, exists := bp.backEnds[name]; exists {
+		return fmt.Errorf("duplicate backend %q", name)
+	}
+	cfg, err := clientConfig(endpoints, options...)
 	if err != nil {
 		return err
 	}
-
-	_, err = adminClient.Authenticate(context.Background(), userName, password)
-	if err != nil {
-		return fmt.Errorf("%q: %w", name, err)
+	if cfg.etcdConfig.Username != "" || cfg.etcdConfig.Password != "" {
+		return errors.New("backend registration does not accept credentials; authenticate per connection")
+	}
+	protected := make(map[string]bool)
+	for _, user := range cfg.protectedUsers {
+		if user != "" {
+			protected[user] = true
+		}
 	}
 
 	bp.backEnds[name] = &BackEnd{
-		name:        name,
-		endpoints:   endpoints,
-		adminClient: adminClient,
+		name:           name,
+		endpoints:      append([]string(nil), endpoints...),
+		protectedUsers: protected,
+		tlsConfig:      cfg.etcdConfig.TLS,
 	}
 
+	return nil
+}
+
+// Close is kept for lifecycle compatibility. Backends no longer own clients;
+// each request/stream owns and closes its caller-authenticated client.
+func (bp *BackEndProvider) Close() error {
 	return nil
 }
 

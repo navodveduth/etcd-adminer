@@ -1,49 +1,23 @@
-FROM golang:1.16 AS build_go
-
-#RUN apk add --no-cache git
-
-# Set the Current Working Directory inside the container
-WORKDIR /tmp/etcd-adminer/api
-
-# We want to populate the module cache based on the go.{mod,sum} files.
-COPY go.mod .
-COPY go.sum .
-
+FROM golang:1.27.4-bookworm@sha256:b754301872c53d3dff666ec39e3fae971dc6f5ecd5a9b01fdefabbebb0f59901 AS build_go
+WORKDIR /src
+COPY go.mod go.sum ./
 RUN go mod download
-
 COPY . .
+RUN go test ./... && go vet ./...
+RUN CGO_ENABLED=0 go build -trimpath -o /out/etcd-adminer .
 
-# unit tests
-RUN go test -v
+FROM node:24.22.3-bookworm-slim@sha256:32e57b5784e8875d2cc0112dcaf13f9100f2d0d9446187808738e99aee29a5a2 AS build_ui
+WORKDIR /src/ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci
+COPY ui/ ./
+RUN npm run lint && npm test && npm run build
 
-# build the binary
-RUN GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o etcd-adminer-linux-amd64 .
-
-# Build the UI
-FROM node:latest AS build_ui
-
-WORKDIR /tmp/etcd-adminer/ui
-
-COPY ["./ui/package.json", "./ui/package-lock.json", "./"]
-RUN ls
-RUN npm install --production
-
-COPY ./ui .
-
-RUN npm run build
-
-
-# Start fresh from a smaller image
-FROM alpine:3.9
-RUN apk add ca-certificates
-
-COPY --from=build_go /tmp/etcd-adminer/api/etcd-adminer-linux-amd64 /app/etcd-adminer-linux-amd64
-COPY config.default.yaml /app/config.yaml
-
-COPY --from=build_ui /tmp/etcd-adminer/ui/build /app/static
-
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 WORKDIR /app
-
+COPY --from=build_go /out/etcd-adminer /app/etcd-adminer
+COPY --from=build_ui /src/ui/build /app/static
+COPY config.default.yaml /app/config.yaml
+USER nonroot:nonroot
 EXPOSE 8080
-
-CMD ["/app/etcd-adminer-linux-amd64"]
+ENTRYPOINT ["/app/etcd-adminer"]
